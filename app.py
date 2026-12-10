@@ -273,13 +273,14 @@ def _fetch_one_high52(s: dict) -> dict:
             d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/integration")
             sec = d.get("industryCodeName") or ""
             if not sec:
-                ici = d.get("industryCompareInfo") or []
-                if isinstance(ici, list) and ici and isinstance(ici[0], dict):
-                    sec = ici[0].get("industryName") or ici[0].get("sectorName") or ""
-            if not sec:
-                b_d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/basic")
-                sec = b_d.get("industryCodeName") or ((b_d.get("stockExchangeType") or {}).get("nameKor")) or ""
-            if sec:
+                try:
+                    w_html = _get_text(f"https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}")
+                    wm = re.search(r"WICS\s*:\s*([^<\n\r]+)", w_html)
+                    if wm:
+                        sec = wm.group(1).strip()
+                except Exception:
+                    pass
+            if sec and sec not in ("코스피", "코스닥"):
                 sector = str(sec).strip()
             for r in (d.get("researches") or [])[:3]:
                 rt = str(r.get("tit") or "").strip()
