@@ -34,23 +34,23 @@
     }
 
     :root {
-      --bg: linear-gradient(160deg, #ffffff 0%, #f2f8fe 55%, #e6f2fc 100%);
-      --bg-solid: #f6faff;
-      --surface: rgba(255, 255, 255, 0.76);
+      --bg: radial-gradient(circle at 12% 10%, rgba(125, 211, 252, 0.42) 0%, transparent 45%), radial-gradient(circle at 88% 22%, rgba(56, 189, 248, 0.28) 0%, transparent 48%), radial-gradient(circle at 50% 85%, rgba(186, 230, 253, 0.46) 0%, transparent 55%), linear-gradient(160deg, #f8fcff 0%, #eaf5fe 55%, #dbeeff 100%);
+      --bg-solid: #eef7ff;
+      --surface: rgba(255, 255, 255, 0.44);
       --surface-solid: #ffffff;
-      --surface-2: rgba(219, 238, 253, 0.65);
+      --surface-2: rgba(255, 255, 255, 0.32);
       --ink: #0f1f2e;
-      --ink-muted: #536b80;
-      --line: rgba(255, 255, 255, 0.88);
-      --line-outer: rgba(14, 165, 233, 0.16);
+      --ink-muted: #4b647a;
+      --line: rgba(255, 255, 255, 0.78);
+      --line-outer: rgba(255, 255, 255, 0.74);
       --accent: #0284c7;
       --accent-soft: rgba(56, 189, 248, 0.16);
       --bull: #dc2626;
-      --bull-soft: rgba(220, 38, 38, 0.1);
+      --bull-soft: rgba(220, 38, 38, 0.12);
       --bear: #2563eb;
-      --bear-soft: rgba(37, 99, 235, 0.1);
-      --shadow: 0 8px 26px rgba(14, 48, 82, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
-      --radius: 22px;
+      --bear-soft: rgba(37, 99, 235, 0.12);
+      --shadow: 0 10px 30px rgba(14, 52, 92, 0.08), inset 0 1.5px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(255, 255, 255, 0.38);
+      --radius: 26px;
       --font-main: 'NanumBarunGothic', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
@@ -427,13 +427,13 @@
       overflow: hidden;
       width: 100%;
       margin: 0 0 12px;
-      padding: 8px 0;
-      border-radius: 16px;
+      padding: 9px 0;
+      border-radius: 24px;
       background: var(--surface);
       border: 1px solid var(--line-outer);
       box-shadow: var(--shadow);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
       position: relative;
     }
     .ticker-wrap:hover .ticker-track {
@@ -476,22 +476,22 @@
     .wl-list {
       display: flex;
       flex-direction: column;
-      gap: 8px;
+      gap: 10px;
     }
     .wl-row {
       display: flex;
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 13px 15px;
-      border-radius: 16px;
+      padding: 15px 18px;
+      border-radius: 26px;
       background: var(--surface);
       border: 1px solid var(--line-outer);
       box-shadow: var(--shadow);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
+      backdrop-filter: blur(26px) saturate(180%);
+      -webkit-backdrop-filter: blur(26px) saturate(180%);
       cursor: pointer;
-      transition: transform 0.16s ease, box-shadow 0.16s ease;
+      transition: transform 0.18s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.18s ease;
     }
     .wl-row:hover {
       transform: translateY(-1px);
