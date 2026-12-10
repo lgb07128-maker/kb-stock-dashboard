@@ -423,6 +423,54 @@
     .modal-backdrop.open .modal {
       animation: modalSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
+    .ticker-wrap {
+      overflow: hidden;
+      width: 100%;
+      margin: 0 0 12px;
+      padding: 8px 0;
+      border-radius: var(--radius-md);
+      background: var(--glass-bg);
+      border: 1px solid var(--glass-border);
+      box-shadow: var(--glass-shadow);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      position: relative;
+    }
+    .ticker-wrap:hover .ticker-track {
+      animation-play-state: paused;
+    }
+    .ticker-track {
+      display: flex;
+      width: max-content;
+      gap: 22px;
+      padding-left: 14px;
+      animation: tickerScroll 36s linear infinite;
+      will-change: transform;
+    }
+    @keyframes tickerScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+    .ticker-item {
+      display: inline-flex;
+      align-items: center;
+      gap: 7px;
+      white-space: nowrap;
+      font-size: 12.5px;
+      font-weight: 700;
+      color: var(--ink);
+    }
+    .ticker-lbl {
+      color: var(--ink-muted);
+      font-weight: 700;
+    }
+    .ticker-chg.up { color: var(--up); }
+    .ticker-chg.down { color: var(--down); }
+    .ticker-chg.flat { color: var(--ink-muted); }
+    .ticker-sep {
+      color: var(--line-outer);
+      margin-left: 8px;
+    }
   </style>
 </head>
 <body>
@@ -438,6 +486,12 @@
         <button class="btn-ghost" id="btnRefresh">↻ 새로고침</button>
       </div>
     </header>
+
+    <div class="ticker-wrap" id="tickerWrap" aria-label="실시간 주요 지수·환율·원자재">
+      <div class="ticker-track" id="tickerTrack">
+        <div class="ticker-item"><span class="ticker-lbl">실시간 지수·환율·원자재 불러오는 중...</span></div>
+      </div>
+    </div>
 
     <nav class="tabs" role="tablist">
       <button class="tab-btn active" data-tab="watchlist">📈 관심종목</button>
@@ -943,7 +997,26 @@
       el.querySelectorAll('[data-chart]').forEach(b => b.onclick = () => openChartModal(b.dataset.chart, b.dataset.chartName));
     }
 
+    function renderTickerTape() {
+      const track = document.getElementById('tickerTrack');
+      if (!track) return;
+      if (!state.macro.length) {
+        track.innerHTML = `<div class="ticker-item"><span class="ticker-lbl">실시간 지수·환율·원자재 불러오는 중...</span></div>`;
+        return;
+      }
+      const makeHtml = () => state.macro.map(m => {
+        const dc = dirClass(m.direction);
+        const sign = dirSign(m.direction);
+        const prefix = m.unit === '$' ? '$' : '';
+        const suffix = m.unit === '원' ? '원' : '';
+        const pct = m.changeRate ? ` (${sign}${esc(m.changeRate)}%)` : '';
+        return `<div class="ticker-item"><span class="ticker-lbl">${esc(m.label)}</span><span>${prefix}${esc(m.close || '-')}${suffix}</span><span class="ticker-chg ${dc}">${sign}${esc(m.change || '0')}${pct}</span><span class="ticker-sep">|</span></div>`;
+      }).join('');
+      track.innerHTML = makeHtml() + makeHtml();
+    }
+
     function renderMacro() {
+      renderTickerTape();
       const grid = document.getElementById('macroGrid');
       if (!state.macro.length) {
         grid.innerHTML = `<div class="empty" style="grid-column:1/-1;">지표를 불러오는 중입니다...</div>`;
