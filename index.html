@@ -1422,7 +1422,7 @@
             <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);flex-wrap:wrap;gap:8px;">
               <div class="mini-actions" style="flex-wrap:wrap;gap:6px;flex:1;min-width:0;">
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
-                <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-fin="${esc(s.ticker)}">📊 5개년 실적</button>
+                <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-fin="${esc(s.ticker)}">📊 실적</button>
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
                 <a class="btn-ghost" style="padding:7px 12px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;" href="https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=${encodeURIComponent(s.ticker)}&publicType=A001" target="_blank" rel="noopener">📄 DART 사업보고서</a>
               </div>
@@ -1568,43 +1568,68 @@
       body.querySelectorAll('[data-news]').forEach(b => b.onclick = () => openNewsModal(b.dataset.news, b.dataset.name));
       body.querySelectorAll('[data-chart]').forEach(b => b.onclick = () => openChartModal(b.dataset.chart, b.dataset.chartName));
       body.querySelectorAll('[data-fin]').forEach(b => {
-        b.onclick = async () => {
+        let finFreq = 'Y';
+        let finScope = '4';
+        const loadFinTable = async () => {
+          const box = body.querySelector('#detailFinBox');
+          if (!box) return;
+          box.innerHTML = `<div style="font-size:12px;color:var(--ink-muted);">실적 불러오는 중...</div>`;
+          try {
+            const res = await fetch(`api/financials?code=${encodeURIComponent(b.dataset.fin)}&freq=${finFreq}&scope=${finScope}`);
+            const data = await res.json();
+            const yrs = data.years || [];
+            const rows = data.rows || [];
+            const ctrlHtml = `
+              <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+                <div style="display:flex;gap:4px;">
+                  <button class="chip ${finFreq === 'Y' ? 'active' : ''}" data-fin-freq="Y" style="padding:3px 9px;font-size:11px;">연간 (5개년)</button>
+                  <button class="chip ${finFreq === 'Q' ? 'active' : ''}" data-fin-freq="Q" style="padding:3px 9px;font-size:11px;">분기 (4분기)</button>
+                </div>
+                <div style="display:flex;gap:4px;">
+                  <button class="chip ${finScope === '4' ? 'active' : ''}" data-fin-scope="4" style="padding:3px 9px;font-size:11px;">연결</button>
+                  <button class="chip ${finScope === '3' ? 'active' : ''}" data-fin-scope="3" style="padding:3px 9px;font-size:11px;">별도</button>
+                </div>
+              </div>
+            `;
+            if (!yrs.length || !rows.length) {
+              box.innerHTML = ctrlHtml + `<div style="font-size:12px;color:var(--ink-muted);padding:8px 0;">해당 기준 실적 데이터가 없어요.</div>`;
+            } else {
+              box.innerHTML = ctrlHtml + `
+                <div style="font-size:11px;font-weight:700;color:var(--ink-muted);margin-bottom:4px;">단위: 십억원 / %</div>
+                <table style="width:100%;border-collapse:collapse;font-size:11.5px;text-align:right;">
+                  <thead>
+                    <tr style="border-bottom:1px solid rgba(148,163,184,0.25);color:var(--ink-muted);">
+                      <th style="text-align:left;padding:4px 4px;white-space:nowrap;">항목</th>
+                      ${yrs.map(y => `<th style="padding:4px 4px;white-space:nowrap;">${esc(y.label)}</th>`).join('')}
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rows.map(r => `
+                      <tr style="border-bottom:1px solid rgba(148,163,184,0.12);">
+                        <td style="text-align:left;padding:5px 4px;font-weight:700;white-space:nowrap;">${esc(r.title)}</td>
+                        ${r.values.map(v => `<td style="padding:5px 4px;font-variant-numeric:tabular-nums;white-space:nowrap;">${esc(v)}</td>`).join('')}
+                      </tr>
+                    `).join('')}
+                  </tbody>
+                </table>
+              `;
+            }
+            box.querySelectorAll('[data-fin-freq]').forEach(btn => {
+              btn.onclick = () => { finFreq = btn.dataset.finFreq; loadFinTable(); };
+            });
+            box.querySelectorAll('[data-fin-scope]').forEach(btn => {
+              btn.onclick = () => { finScope = btn.dataset.finScope; loadFinTable(); };
+            });
+          } catch {
+            box.innerHTML = `<div style="font-size:12px;color:var(--ink-muted);">실적을 불러오지 못했어요.</div>`;
+          }
+        };
+        b.onclick = () => {
           const box = body.querySelector('#detailFinBox');
           if (!box) return;
           if (!box.classList.contains('hidden')) { box.classList.add('hidden'); return; }
           box.classList.remove('hidden');
-          box.innerHTML = `<div style="font-size:12px;color:var(--ink-muted);">최근 연간 실적 불러오는 중...</div>`;
-          try {
-            const res = await fetch('api/financials?code=' + encodeURIComponent(b.dataset.fin));
-            const data = await res.json();
-            const yrs = data.years || [];
-            const rows = data.rows || [];
-            if (!yrs.length || !rows.length) {
-              box.innerHTML = `<div style="font-size:12px;color:var(--ink-muted);">연간 실적 데이터가 없어요.</div>`;
-              return;
-            }
-            box.innerHTML = `
-              <div style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-bottom:6px;">📊 최근 연간 실적 (단위: 억원 / %)</div>
-              <table style="width:100%;border-collapse:collapse;font-size:11.5px;text-align:right;">
-                <thead>
-                  <tr style="border-bottom:1px solid rgba(148,163,184,0.25);color:var(--ink-muted);">
-                    <th style="text-align:left;padding:4px 6px;">항목</th>
-                    ${yrs.map(y => `<th style="padding:4px 6px;">${esc(y.label)}</th>`).join('')}
-                  </tr>
-                </thead>
-                <tbody>
-                  ${rows.map(r => `
-                    <tr style="border-bottom:1px solid rgba(148,163,184,0.12);">
-                      <td style="text-align:left;padding:5px 6px;font-weight:700;">${esc(r.title)}</td>
-                      ${r.values.map(v => `<td style="padding:5px 6px;font-variant-numeric:tabular-nums;">${esc(v)}</td>`).join('')}
-                    </tr>
-                  `).join('')}
-                </tbody>
-              </table>
-            `;
-          } catch {
-            box.innerHTML = `<div style="font-size:12px;color:var(--ink-muted);">실적을 불러오지 못했어요.</div>`;
-          }
+          loadFinTable();
         };
       });
       body.querySelectorAll('[data-detail-tab]').forEach(b => {

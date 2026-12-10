@@ -996,30 +996,87 @@ def _fetch_macro_chart(mkey: str, period: str) -> list[dict]:
 @app.get("/api/financials")
 def api_financials():
     code = (request.args.get("code") or "").strip().upper()
+    freq = (request.args.get("freq") or "Y").strip().upper()  # Y or Q
+    scope = (request.args.get("scope") or "4").strip()  # 4=연결, 3=별도
+    if freq not in ("Y", "Q"):
+        freq = "Y"
+    if scope not in ("4", "3"):
+        scope = "4"
     if not code:
         return jsonify({"years": [], "rows": []})
+
+    def _to_10b(raw_s: str) -> str:
+        v = _to_float(raw_s)
+        if v is None:
+            return "-"
+        b = v / 10.0
+        if abs(b) >= 100:
+            return f"{int(round(b)):,}"
+        return f"{b:,.1f}"
+
     try:
-        d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/finance/annual")
-        fi = d.get("financeInfo") or {}
-        titles = fi.get("trTitleList") or []
-        years = [
-            {
-                "key": str(t.get("key") or ""),
-                "label": str(t.get("title") or "").rstrip(".") + ("(E)" if t.get("isConsensus") == "Y" else ""),
-                "isEst": t.get("isConsensus") == "Y",
-            }
-            for t in titles[-5:]
-        ]
-        want = {"매출액", "영업이익", "당기순이익", "영업이익률", "ROE"}
-        rows = []
-        for r in (fi.get("rowList") or []):
-            rt = str(r.get("title") or "").strip()
-            if rt not in want:
+        hdrs = {"User-Agent": "Mozilla/5.0"}
+        main_url = f"https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}"
+        main_html = _get_text(main_url)
+        em = re.search(r"encparam\s*:\s*['\"]([^'\"]+)['\"]", main_html)
+        if not em:
+            raise ValueError("no encparam")
+        enc = em.group(1)
+
+        def _fetch_wr(ft: str) -> str:
+            u = f"https://navercomp.wisereport.co.kr/v2/company/ajax/cF1001.aspx?cmp_cd={code}&fin_typ={ft}&freq_typ={freq}&encparam={enc}&id=0"
+            req = urllib.request.Request(u, headers={**hdrs, "Referer": main_url})
+            return urllib.request.urlopen(req, timeout=8).read().decode("utf-8", "ignore")
+
+        tbl_html = _fetch_wr(scope)
+        ths = [re.sub(r"<[^>]+>|\s+", " ", x).strip() for x in re.findall(r"<th[^>]*>(.*?)</th>", tbl_html, re.S)]
+        cols_all = [x for x in ths if re.search(r"20\d\d/\d\d", x)]
+        if not cols_all and scope == "4":
+            tbl_html = _fetch_wr("0")
+            ths = [re.sub(r"<[^>]+>|\s+", " ", x).strip() for x in re.findall(r"<th[^>]*>(.*?)</th>", tbl_html, re.S)]
+            cols_all = [x for x in ths if re.search(r"20\d\d/\d\d", x)]
+
+        parsed_cols = []
+        for idx, c in enumerate(cols_all):
+            m = re.search(r"(20\d\d/\d\d(?:\(E\))?)", c)
+            if m:
+                lbl = m.group(1).replace("/", ".")
+                parsed_cols.append({"idx": idx, "label": lbl, "isEst": "(E)" in lbl})
+
+        actuals = [c for c in parsed_cols if not c["isEst"]]
+        ests = [c for c in parsed_cols if c["isEst"]]
+        if freq == "Y":
+            picked = (actuals[-4:] + ests[:1]) if actuals else parsed_cols[:5]
+            if len(picked) < 5:
+                picked = parsed_cols[:5]
+        else:
+            picked = actuals[-4:] if len(actuals) >= 4 else parsed_cols[:4]
+
+        want_order = [("매출액", "매출액", True), ("영업이익", "영업이익", True), ("당기순이익", "당기순이익", True), ("영업이익률", "영업이익률", False), ("ROE(%)", "ROE", False)]
+        row_map = {}
+        for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", tbl_html, re.S):
+            cells = [re.sub(r"<[^>]+>|\s+", " ", c).strip() for c in re.findall(r"<t[hd][^>]*>(.*?)</t[hd]>", tr, re.S)]
+            if not cells:
                 continue
-            cols = r.get("columns") or {}
-            vals = [str((cols.get(y["key"]) or {}).get("value") or "-") for y in years]
-            rows.append({"title": rt, "values": vals})
-        return jsonify({"years": years, "rows": rows})
+            row_map[cells[0]] = cells[1:]
+
+        rows = []
+        for raw_key, disp_name, is_amt in want_order:
+            vals_all = row_map.get(raw_key)
+            if not vals_all:
+                continue
+            vals = []
+            for c in picked:
+                i = c["idx"]
+                raw_v = vals_all[i] if i < len(vals_all) else ""
+                if is_amt:
+                    vals.append(_to_10b(raw_v))
+                else:
+                    fv = _to_float(raw_v)
+                    vals.append(f"{fv:.2f}" if fv is not None else "-")
+            rows.append({"title": disp_name, "values": vals})
+
+        return jsonify({"years": [{"label": c["label"], "isEst": c["isEst"]} for c in picked], "rows": rows})
     except Exception:
         return jsonify({"years": [], "rows": []})
 
