@@ -864,11 +864,13 @@ def api_market_heatmap():
         return jsonify({"market": market, "items": cache["items"]})
 
     try:
-        url = f"https://m.stock.naver.com/api/stocks/marketValue/{market}?page=1&pageSize=60"
+        url = f"https://m.stock.naver.com/api/stocks/marketValue/{market}?page=1&pageSize=80"
         raw = _get_json(url) or {}
         stocks = raw.get("stocks") or []
         items = []
         for s in stocks:
+            if (s.get("stockEndType") or "").lower() != "stock":
+                continue
             code = s.get("itemCode")
             name = s.get("stockName")
             mv = _to_float(str(s.get("marketValue") or "").replace(",", "")) or 0
