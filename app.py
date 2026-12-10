@@ -264,6 +264,8 @@ def _fetch_one_high52(s: dict) -> dict:
     supply_tag = "수급 확인중"
     returns = {"d1": _to_float(ratio), "w1": None, "m1": None, "m3": None, "y1": None}
     issues: list[str] = []
+    report_titles: list[str] = []
+    news_pairs: list[tuple[str, str]] = []
 
     def _get_integ():
         nonlocal sector, supply_5d, supply_tag
@@ -279,6 +281,10 @@ def _fetch_one_high52(s: dict) -> dict:
                 sec = b_d.get("industryCodeName") or ((b_d.get("stockExchangeType") or {}).get("nameKor")) or ""
             if sec:
                 sector = str(sec).strip()
+            for r in (d.get("researches") or [])[:3]:
+                rt = str(r.get("tit") or "").strip()
+                if rt:
+                    report_titles.append(rt)
             deals = (d.get("dealTrendInfos") or [])[:5]
             if deals:
                 r5 = sum(int(_to_float(x.get("individualPureBuyQuant")) or 0) for x in deals)
@@ -322,26 +328,23 @@ def _fetch_one_high52(s: dict) -> dict:
     def _get_news():
         try:
             import html as _html
-            raw = _get_json(f"https://m.stock.naver.com/api/news/stock/{code}?page=1&pageSize=10")
+            raw = _get_json(f"https://m.stock.naver.com/api/news/stock/{code}?page=1&pageSize=12")
             items_n = raw if isinstance(raw, list) else (raw.get("items") or [])
             seen_t = set()
-            fallback = []
             for grp in items_n:
                 sub = grp.get("items") if isinstance(grp, dict) and "items" in grp else [grp]
                 for it in sub:
                     t = _html.unescape(str(it.get("titleFull") or it.get("title") or "")).strip()
-                    b = _html.unescape(str(it.get("body") or ""))
+                    b = _html.unescape(str(it.get("body") or "")).strip()
                     if not t or t in seen_t:
                         continue
                     seen_t.add(t)
-                    if len(fallback) < 2:
-                        fallback.append(t)
                     if name and (name in t or name in b):
-                        issues.append(t)
-                        if len(issues) >= 2:
-                            return
-            if not issues and fallback:
-                issues.extend(fallback)
+                        news_pairs.append((t, b))
+                    elif len(news_pairs) < 4:
+                        news_pairs.append((t, b))
+                    if len(news_pairs) >= 6:
+                        return
         except Exception:
             pass
 
@@ -352,6 +355,38 @@ def _fetch_one_high52(s: dict) -> dict:
         f1.result()
         f2.result()
         f3.result()
+
+    # Synthesize 1-line reason from news + reports + supply + momentum
+    blob = " ".join(report_titles + [f"{t} {b}" for t, b in news_pairs])
+    themes = [
+        (["휴머노이드", "로봇", "액추에이터"], "휴머노이드·로봇 부품 수혜 기대"),
+        (["AI", "인공지능", "반도체", "HBM", "데이터센터"], "AI·반도체/SW 업황 모멘텀"),
+        (["사이버", "보안", "해킹", "방산", "K-방산"], "보안·방산 수요 확대 기대"),
+        (["수주", "계약", "공급계약", "납품"], "대규모 수주·공급계약 모멘텀"),
+        (["실적", "영업이익", "어닝", "흑자전환", "사상 최대"], "실적 성장·수익성 개선 기대"),
+        (["임상", "기술이전", "신약", "FDA", "허가"], "신약 임상·기술수출 모멘텀"),
+        (["자사주", "배당", "주주환원", "밸류업", "인수", "매각", "공개매수"], "지배구조·주주환원 이슈 부각"),
+        (["목표가", "리포트", "투자의견"], "증권가 목표가·실적 눈높이 상향"),
+        (["수출", "운임", "선박", "물류", "해운"], "글로벌 수출·운임 상승 수혜"),
+    ]
+    matched = [desc for kws, desc in themes if any(k in blob for k in kws)]
+    if report_titles and not matched:
+        matched.append(f"증권가 리포트('{report_titles[0][:24]}') 관심")
+    elif not matched and news_pairs:
+        clean_t = re.sub(r"\[[^\]]+\]", "", news_pairs[0][0]).strip()
+        matched.append(clean_t[:38] + ("…" if len(clean_t) > 38 else ""))
+    if not matched:
+        matched.append(f"{sector} 업종 강세 속 추세적 신고가 돌파")
+
+    sup_tail = f"{supply_tag} 유입" if supply_tag in ("외국인·기관 쌍끌이", "외국인 주도", "기관 주도") else ""
+    m1v = returns.get("m1")
+    mom_tail = f"(1개월 +{m1v:.0f}%)" if (m1v is not None and m1v >= 20) else ""
+    summary = " + ".join(matched[:2])
+    if sup_tail:
+        summary += f", {sup_tail}"
+    if mom_tail:
+        summary += f" {mom_tail}"
+    issues = [summary.strip()]
 
     return {
         "ticker": code,
