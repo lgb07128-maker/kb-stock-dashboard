@@ -1418,23 +1418,24 @@
           const sd = await sr.json();
           const items = sd.items || [];
           const pick = items.find(i => String(i.name || '').toLowerCase() === ql) || items[0];
-          if (pick && pick.ticker) {
-            state.previewStocks[pick.ticker] = {
-              id: 'pre_' + pick.ticker,
+          const tk = pick && (pick.ticker || pick.code);
+          if (tk) {
+            state.previewStocks[tk] = {
+              id: 'pre_' + tk,
               name: pick.name,
-              ticker: pick.ticker,
+              ticker: tk,
               sector: pick.sector || '기타',
               folder: '미등록',
               status: '관찰중',
               isPreset: true,
             };
             state.detailTab = 'info';
-            openStockDetail(pick.ticker);
-            const qr = await fetch('api/quotes?codes=' + encodeURIComponent(pick.ticker));
+            openStockDetail(tk);
+            const qr = await fetch('api/quotes?codes=' + encodeURIComponent(tk));
             if (qr.ok) {
               const qd = await qr.json();
               Object.assign(state.quotes, qd.quotes || {});
-              if (state.detailTicker === pick.ticker) openStockDetail(pick.ticker);
+              if (state.detailTicker === tk) openStockDetail(tk);
             }
             return;
           }
