@@ -747,7 +747,7 @@
 
   <!-- MODAL: STOCK DETAIL -->
   <div class="modal-backdrop" id="stockDetailModal">
-    <div class="modal" style="max-width:560px;padding:20px 20px 22px;background:rgba(235,246,255,0.88);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,0.82);">
+    <div class="modal" style="max-width:560px;padding:22px 22px 24px;background:rgba(244,249,255,0.95);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,0.95);">
       <div id="stockDetailBody"></div>
     </div>
   </div>
@@ -1142,14 +1142,14 @@
           <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">EV/EBITDA · 배당성향</div><div class="m-val">${esc(m.evEbitda || '-')} · ${esc(m.payout)}</div></div>
           <div class="m-cell" style="grid-column:span 2;padding:4px 0 0;display:flex;justify-content:space-between;align-items:center;"><span class="m-lbl" style="margin:0;">외국인소진율</span><span class="m-val">${esc(m.foreignRate)}</span></div>
         </div>
-        <div class="supply-strip" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(14,165,233,0.14);gap:8px;background:transparent;">
+        <div class="supply-strip" style="margin-top:12px;padding:12px 0 0;border:none;border-top:1px solid rgba(14,165,233,0.14);border-radius:0;gap:8px;background:transparent;">
           <div class="m-cell" style="padding:2px 0;"><div class="sup-lbl">개인 수급</div><div class="sup-val ${supplyClass(sup.individual)}">${esc(sup.individual || '-')}</div></div>
           <div class="m-cell" style="padding:2px 0;"><div class="sup-lbl">외국인 수급</div><div class="sup-val ${supplyClass(sup.foreigner)}">${esc(sup.foreigner || '-')}</div></div>
           <div class="m-cell" style="padding:2px 0;"><div class="sup-lbl">기관 수급</div><div class="sup-val ${supplyClass(sup.organ)}">${esc(sup.organ || '-')}</div></div>
-        </div>` : `<div class="metrics-grid"><div class="m-cell" style="grid-column:span 3;text-align:center;color:var(--ink-muted);padding:12px 0;">실시간 시세·재무·수급 조회 중...</div></div>`;
+        </div>` : `<div class="metrics-grid" style="border:none;background:transparent;"><div class="m-cell" style="grid-column:span 3;text-align:center;color:var(--ink-muted);padding:12px 0;">실시간 시세·재무·수급 조회 중...</div></div>`;
 
       return `
-        <article class="card" style="border:none;box-shadow:none;padding:0;background:transparent;">
+        <div>
           <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
             <div style="min-width:0;flex:1;cursor:pointer;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">
               <div class="stock-name" style="font-size:19px;">${esc(s.name)}</div>
@@ -1185,7 +1185,7 @@
               ${s.isPreset ? '' : `<button class="link-btn danger" data-del-stock="${esc(s.id)}">삭제</button>`}
             </div>
           </div>
-        </article>
+        </div>
       `;
     }
 
