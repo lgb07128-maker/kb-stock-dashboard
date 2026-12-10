@@ -390,7 +390,8 @@
         <div class="brand-eyebrow">KRX LIVE · MACRO · NOTES</div>
         <h1 class="brand-title">SRS 대시보드</h1>
       </div>
-      <div class="topbar-actions">
+      <div class="topbar-actions" style="display:flex;gap:6px;align-items:center;">
+        <div id="authArea" style="display:flex;align-items:center;gap:6px;"></div>
         <button class="btn-ghost" id="btnRefresh">↻ 새로고침</button>
       </div>
     </header>
@@ -864,12 +865,18 @@
           cur.updated = todayStr();
           delete cur.isPreset;
           localStorage.setItem(PREFIX_STOCK + cur.id, JSON.stringify(cur));
+          syncStockToServer(cur);
           renderStocks();
         };
       });
       el.querySelectorAll('[data-edit-stock]').forEach(b => b.onclick = () => openStockModal(b.dataset.editStock));
       el.querySelectorAll('[data-del-stock]').forEach(b => {
-        b.onclick = () => { localStorage.removeItem(PREFIX_STOCK + b.dataset.delStock); renderStocks(); };
+        b.onclick = () => {
+          const id = b.dataset.delStock;
+          localStorage.removeItem(PREFIX_STOCK + id);
+          if (state.authUser) fetch(`api/user/watchlist/${encodeURIComponent(id)}`, { method: 'DELETE' }).catch(() => {});
+          renderStocks();
+        };
       });
       el.querySelectorAll('[data-news]').forEach(b => b.onclick = () => openNewsModal(b.dataset.news, b.dataset.name));
       el.querySelectorAll('[data-chart]').forEach(b => b.onclick = () => openChartModal(b.dataset.chart, b.dataset.chartName));
@@ -1663,6 +1670,7 @@
         updated: todayStr(),
       };
       localStorage.setItem(PREFIX_STOCK + id, JSON.stringify(item));
+      syncStockToServer(item);
       document.getElementById('stockModal').classList.remove('open');
       renderStocks();
       if (!state.quotes[ticker]) {
@@ -1781,6 +1789,77 @@
         renderReports();
       };
     });
+    function syncStockToServer(item) {
+      if (!state.authUser || !item) return;
+      fetch('api/user/watchlist', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(item),
+      }).catch(() => {});
+    }
+
+    function renderAuthArea() {
+      const box = document.getElementById('authArea');
+      if (!box) return;
+      if (state.authUser) {
+        box.innerHTML = `<span class="ticker-code" style="font-size:12px;">${esc(state.authUser.name)}</span><button class="btn-ghost" id="btnLogout" style="padding:5px 9px;font-size:12px;">로그아웃</button>`;
+        document.getElementById('btnLogout').onclick = async () => {
+          await fetch('api/auth/logout', { method: 'POST' }).catch(() => {});
+          state.authUser = null;
+          renderAuthArea();
+        };
+      } else if (state.googleClientId) {
+        box.innerHTML = `<div id="gsiBtnWrap"></div>`;
+        if (window.google && window.google.accounts && window.google.accounts.id) {
+          window.google.accounts.id.initialize({
+            client_id: state.googleClientId,
+            callback: async (resp) => {
+              const r = await fetch('api/auth/google', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ credential: resp.credential }),
+              });
+              if (r.ok) {
+                const d = await r.json();
+                state.authUser = d.user;
+                await loadUserWatchlistFromServer();
+                renderAuthArea();
+                renderStocks();
+                loadLive();
+              }
+            },
+          });
+          window.google.accounts.id.renderButton(document.getElementById('gsiBtnWrap'), {
+            theme: 'outline', size: 'medium', text: 'signin_with', shape: 'pill'
+          });
+        }
+      } else {
+        box.innerHTML = '';
+      }
+    }
+
+    async function loadUserWatchlistFromServer() {
+      if (!state.authUser) return;
+      try {
+        const r = await fetch('api/user/watchlist');
+        if (!r.ok) return;
+        const d = await r.json();
+        const items = d.items || [];
+        if (items.length) {
+          for (const k of Object.keys(localStorage)) {
+            if (k.startsWith(PREFIX_STOCK)) localStorage.removeItem(k);
+          }
+          for (const it of items) {
+            localStorage.setItem(PREFIX_STOCK + (it.id || it.ticker), JSON.stringify(it));
+          }
+        } else {
+          for (const it of readByPrefix(PREFIX_STOCK)) {
+            syncStockToServer(it);
+          }
+        }
+      } catch {}
+    }
+
     async function bootWeb() {
       try {
         const sr = await fetch('seed_state.json?v=' + Date.now());
@@ -1808,6 +1887,27 @@
           }
         } catch {}
       }
+      try {
+        const [cfgRes, meRes] = await Promise.all([fetch('api/auth/config'), fetch('api/auth/me')]);
+        if (cfgRes.ok) {
+          const cfg = await cfgRes.json();
+          state.googleClientId = cfg.googleClientId || '';
+        }
+        if (meRes.ok) {
+          const me = await meRes.json();
+          state.authUser = me.user || null;
+        }
+        if (state.authUser) await loadUserWatchlistFromServer();
+      } catch {}
+      if (state.googleClientId && !document.getElementById('gsiScript')) {
+        const sc = document.createElement('script');
+        sc.id = 'gsiScript';
+        sc.src = 'https://accounts.google.com/gsi/client';
+        sc.async = true;
+        sc.onload = renderAuthArea;
+        document.head.appendChild(sc);
+      }
+      renderAuthArea();
       initSectorControls();
       initBioChips();
       initShChips();

@@ -9,9 +9,43 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import os
-from flask import Flask, jsonify, request, send_from_directory
+from flask import Flask, jsonify, request, send_from_directory, session
 
 app = Flask(__name__)
+app.secret_key = os.environ.get("SESSION_SECRET", "srs-board-secret-2026-default")
+GOOGLE_CLIENT_ID = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
+
+
+def _db_conn():
+    if not DATABASE_URL:
+        return None
+    import psycopg
+    conn = psycopg.connect(DATABASE_URL)
+    return conn
+
+
+def _init_db():
+    if not DATABASE_URL:
+        return
+    try:
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS user_watchlists (
+                        user_id TEXT NOT NULL,
+                        ticker TEXT NOT NULL,
+                        payload JSONB NOT NULL,
+                        updated_at TIMESTAMPTZ DEFAULT NOW(),
+                        PRIMARY KEY (user_id, ticker)
+                    )
+                """)
+            conn.commit()
+    except Exception:
+        pass
+
+
+_init_db()
 
 UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
 
@@ -704,6 +738,110 @@ def api_news():
         pass
 
     return jsonify({"news": news_list, "disclosures": disc_list})
+
+
+@app.get("/api/auth/config")
+def api_auth_config():
+    return jsonify({
+        "googleClientId": GOOGLE_CLIENT_ID,
+        "dbEnabled": bool(DATABASE_URL),
+    })
+
+
+@app.get("/api/auth/me")
+def api_auth_me():
+    return jsonify({"user": session.get("user")})
+
+
+@app.post("/api/auth/google")
+def api_auth_google():
+    data = request.get_json(silent=True) or {}
+    token = (data.get("credential") or "").strip()
+    if not token or not GOOGLE_CLIENT_ID:
+        return jsonify({"error": "missing_token_or_client"}), 400
+    try:
+        url = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(token)}"
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            info = json.loads(resp.read().decode("utf-8"))
+        if info.get("aud") != GOOGLE_CLIENT_ID:
+            return jsonify({"error": "invalid_audience"}), 401
+        user = {
+            "id": info.get("sub"),
+            "email": info.get("email") or "",
+            "name": info.get("name") or info.get("email") or "User",
+            "picture": info.get("picture") or "",
+        }
+        session["user"] = user
+        return jsonify({"user": user})
+    except Exception as e:
+        return jsonify({"error": str(e)}), 401
+
+
+@app.post("/api/auth/logout")
+def api_auth_logout():
+    session.pop("user", None)
+    return jsonify({"ok": True})
+
+
+@app.get("/api/user/watchlist")
+def api_user_watchlist_get():
+    user = session.get("user")
+    if not user or not DATABASE_URL:
+        return jsonify({"items": []})
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT payload FROM user_watchlists WHERE user_id = %s ORDER BY updated_at ASC", (user["id"],))
+                rows = cur.fetchall()
+        items = [r[0] if isinstance(r[0], dict) else json.loads(r[0]) for r in rows]
+        return jsonify({"items": items})
+    except Exception as e:
+        return jsonify({"items": [], "error": str(e)})
+
+
+@app.post("/api/user/watchlist")
+def api_user_watchlist_post():
+    user = session.get("user")
+    if not user or not DATABASE_URL:
+        return jsonify({"ok": False}), 401
+    item = request.get_json(silent=True) or {}
+    ticker = (item.get("ticker") or item.get("id") or "").strip().upper()
+    if not ticker:
+        return jsonify({"ok": False}), 400
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    """
+                    INSERT INTO user_watchlists (user_id, ticker, payload, updated_at)
+                    VALUES (%s, %s, %s::jsonb, NOW())
+                    ON CONFLICT (user_id, ticker)
+                    DO UPDATE SET payload = EXCLUDED.payload, updated_at = NOW()
+                    """,
+                    (user["id"], ticker, json.dumps(item, ensure_ascii=False)),
+                )
+            conn.commit()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.delete("/api/user/watchlist/<ticker>")
+def api_user_watchlist_delete(ticker):
+    user = session.get("user")
+    if not user or not DATABASE_URL:
+        return jsonify({"ok": False}), 401
+    try:
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM user_watchlists WHERE user_id = %s AND ticker = %s", (user["id"], ticker.strip().upper()))
+            conn.commit()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 
 @app.get("/")
