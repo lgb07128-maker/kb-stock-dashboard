@@ -993,6 +993,37 @@ def _fetch_macro_chart(mkey: str, period: str) -> list[dict]:
     return []
 
 
+@app.get("/api/financials")
+def api_financials():
+    code = (request.args.get("code") or "").strip().upper()
+    if not code:
+        return jsonify({"years": [], "rows": []})
+    try:
+        d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/finance/annual")
+        fi = d.get("financeInfo") or {}
+        titles = fi.get("trTitleList") or []
+        years = [
+            {
+                "key": str(t.get("key") or ""),
+                "label": str(t.get("title") or "").rstrip(".") + ("(E)" if t.get("isConsensus") == "Y" else ""),
+                "isEst": t.get("isConsensus") == "Y",
+            }
+            for t in titles[-5:]
+        ]
+        want = {"매출액", "영업이익", "당기순이익", "영업이익률", "ROE"}
+        rows = []
+        for r in (fi.get("rowList") or []):
+            rt = str(r.get("title") or "").strip()
+            if rt not in want:
+                continue
+            cols = r.get("columns") or {}
+            vals = [str((cols.get(y["key"]) or {}).get("value") or "-") for y in years]
+            rows.append({"title": rt, "values": vals})
+        return jsonify({"years": years, "rows": rows})
+    except Exception:
+        return jsonify({"years": [], "rows": []})
+
+
 @app.get("/api/chart")
 def api_chart():
     code = (request.args.get("code") or "").strip().upper()
