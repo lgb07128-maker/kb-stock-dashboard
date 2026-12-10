@@ -1,0 +1,720 @@
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import html as html_lib
+import json
+import re
+import time
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor, as_completed
+import os
+from flask import Flask, jsonify, request, send_from_directory
+
+app = Flask(__name__)
+
+UA = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36"
+
+# 29개 섹터별 주요 국장 대표 종목 (113종목 기본 등록)
+UNIVERSE: list[dict[str, str]] = [
+    # 반도체
+    {"ticker": "005930", "name": "삼성전자", "sector": "반도체"},
+    {"ticker": "000660", "name": "SK하이닉스", "sector": "반도체"},
+    {"ticker": "042700", "name": "한미반도체", "sector": "반도체"},
+    {"ticker": "058470", "name": "리노공업", "sector": "반도체"},
+    # 건설
+    {"ticker": "000720", "name": "현대건설", "sector": "건설"},
+    {"ticker": "006360", "name": "GS건설", "sector": "건설"},
+    {"ticker": "375500", "name": "DL이앤씨", "sector": "건설"},
+    {"ticker": "028050", "name": "삼성E&A", "sector": "건설"},
+    # 원전
+    {"ticker": "034020", "name": "두산에너빌리티", "sector": "원전"},
+    {"ticker": "052690", "name": "한전기술", "sector": "원전"},
+    {"ticker": "051600", "name": "한전KPS", "sector": "원전"},
+    {"ticker": "032820", "name": "우리기술", "sector": "원전"},
+    # 자동차
+    {"ticker": "005380", "name": "현대차", "sector": "자동차"},
+    {"ticker": "000270", "name": "기아", "sector": "자동차"},
+    {"ticker": "012330", "name": "현대모비스", "sector": "자동차"},
+    {"ticker": "204320", "name": "HL만도", "sector": "자동차"},
+    # 2차전지
+    {"ticker": "373220", "name": "LG에너지솔루션", "sector": "2차전지"},
+    {"ticker": "006400", "name": "삼성SDI", "sector": "2차전지"},
+    {"ticker": "003670", "name": "포스코퓨처엠", "sector": "2차전지"},
+    {"ticker": "247540", "name": "에코프로비엠", "sector": "2차전지"},
+    # 로봇
+    {"ticker": "277810", "name": "레인보우로보틱스", "sector": "로봇"},
+    {"ticker": "454910", "name": "두산로보틱스", "sector": "로봇"},
+    {"ticker": "108490", "name": "로보티즈", "sector": "로봇"},
+    # 바이오
+    {"ticker": "207940", "name": "삼성바이오로직스", "sector": "바이오"},
+    {"ticker": "068270", "name": "셀트리온", "sector": "바이오"},
+    {"ticker": "196170", "name": "알테오젠", "sector": "바이오"},
+    {"ticker": "000100", "name": "유한양행", "sector": "바이오"},
+    # 헬스케어,의료기기
+    {"ticker": "214150", "name": "클래시스", "sector": "헬스케어,의료기기"},
+    {"ticker": "214450", "name": "파마리서치", "sector": "헬스케어,의료기기"},
+    {"ticker": "328130", "name": "루닛", "sector": "헬스케어,의료기기"},
+    {"ticker": "145720", "name": "덴티움", "sector": "헬스케어,의료기기"},
+    # 미디어
+    {"ticker": "035760", "name": "CJ ENM", "sector": "미디어"},
+    {"ticker": "253450", "name": "스튜디오드래곤", "sector": "미디어"},
+    {"ticker": "036420", "name": "콘텐트리중앙", "sector": "미디어"},
+    # 엔터
+    {"ticker": "352820", "name": "하이브", "sector": "엔터"},
+    {"ticker": "041510", "name": "에스엠", "sector": "엔터"},
+    {"ticker": "035900", "name": "JYP Ent.", "sector": "엔터"},
+    {"ticker": "122870", "name": "와이지엔터테인먼트", "sector": "엔터"},
+    # 게임
+    {"ticker": "259960", "name": "크래프톤", "sector": "게임"},
+    {"ticker": "225570", "name": "넥슨게임즈", "sector": "게임"},
+    {"ticker": "036570", "name": "엔씨소프트", "sector": "게임"},
+    {"ticker": "251270", "name": "넷마블", "sector": "게임"},
+    # 레저
+    {"ticker": "034230", "name": "파라다이스", "sector": "레저"},
+    {"ticker": "035250", "name": "강원랜드", "sector": "레저"},
+    {"ticker": "039130", "name": "하나투어", "sector": "레저"},
+    {"ticker": "114090", "name": "GKL", "sector": "레저"},
+    # 조선
+    {"ticker": "329180", "name": "HD현대중공업", "sector": "조선"},
+    {"ticker": "042660", "name": "한화오션", "sector": "조선"},
+    {"ticker": "010140", "name": "삼성중공업", "sector": "조선"},
+    {"ticker": "009540", "name": "HD한국조선해양", "sector": "조선"},
+    # 방산
+    {"ticker": "012450", "name": "한화에어로스페이스", "sector": "방산"},
+    {"ticker": "064350", "name": "현대로템", "sector": "방산"},
+    {"ticker": "079550", "name": "LIG넥스원", "sector": "방산"},
+    {"ticker": "047810", "name": "한국항공우주", "sector": "방산"},
+    # 기계,전력기기
+    {"ticker": "267260", "name": "HD현대일렉트릭", "sector": "기계,전력기기"},
+    {"ticker": "298040", "name": "효성중공업", "sector": "기계,전력기기"},
+    {"ticker": "010120", "name": "LS ELECTRIC", "sector": "기계,전력기기"},
+    {"ticker": "241560", "name": "두산밥캣", "sector": "기계,전력기기"},
+    # IT, 인터넷
+    {"ticker": "035420", "name": "NAVER", "sector": "IT, 인터넷"},
+    {"ticker": "035720", "name": "카카오", "sector": "IT, 인터넷"},
+    {"ticker": "018260", "name": "삼성에스디에스", "sector": "IT, 인터넷"},
+    {"ticker": "053800", "name": "안랩", "sector": "IT, 인터넷"},
+    # 음식료
+    {"ticker": "003230", "name": "삼양식품", "sector": "음식료"},
+    {"ticker": "097950", "name": "CJ제일제당", "sector": "음식료"},
+    {"ticker": "004370", "name": "농심", "sector": "음식료"},
+    {"ticker": "271560", "name": "오리온", "sector": "음식료"},
+    # 유통
+    {"ticker": "139480", "name": "이마트", "sector": "유통"},
+    {"ticker": "282330", "name": "BGF리테일", "sector": "유통"},
+    {"ticker": "004170", "name": "신세계", "sector": "유통"},
+    {"ticker": "069960", "name": "현대백화점", "sector": "유통"},
+    # 의류
+    {"ticker": "383220", "name": "F&F", "sector": "의류"},
+    {"ticker": "111770", "name": "영원무역", "sector": "의류"},
+    {"ticker": "020000", "name": "한섬", "sector": "의류"},
+    {"ticker": "081660", "name": "미스토홀딩스", "sector": "의류"},
+    # 통신
+    {"ticker": "017670", "name": "SK텔레콤", "sector": "통신"},
+    {"ticker": "030200", "name": "KT", "sector": "통신"},
+    {"ticker": "032640", "name": "LG유플러스", "sector": "통신"},
+    # 철강
+    {"ticker": "005490", "name": "POSCO홀딩스", "sector": "철강"},
+    {"ticker": "004020", "name": "현대제철", "sector": "철강"},
+    {"ticker": "010130", "name": "고려아연", "sector": "철강"},
+    {"ticker": "001430", "name": "세아베스틸지주", "sector": "철강"},
+    # 지주
+    {"ticker": "003550", "name": "LG", "sector": "지주"},
+    {"ticker": "034730", "name": "SK", "sector": "지주"},
+    {"ticker": "000880", "name": "한화", "sector": "지주"},
+    {"ticker": "000150", "name": "두산", "sector": "지주"},
+    # 운송
+    {"ticker": "011200", "name": "HMM", "sector": "운송"},
+    {"ticker": "003490", "name": "대한항공", "sector": "운송"},
+    {"ticker": "000120", "name": "CJ대한통운", "sector": "운송"},
+    {"ticker": "028670", "name": "팬오션", "sector": "운송"},
+    # 유틸리티
+    {"ticker": "015760", "name": "한국전력", "sector": "유틸리티"},
+    {"ticker": "036460", "name": "한국가스공사", "sector": "유틸리티"},
+    {"ticker": "004690", "name": "삼천리", "sector": "유틸리티"},
+    # 상사
+    {"ticker": "028260", "name": "삼성물산", "sector": "상사"},
+    {"ticker": "047050", "name": "포스코인터내셔널", "sector": "상사"},
+    {"ticker": "001120", "name": "LX인터내셔널", "sector": "상사"},
+    # 화장품
+    {"ticker": "090430", "name": "아모레퍼시픽", "sector": "화장품"},
+    {"ticker": "051900", "name": "LG생활건강", "sector": "화장품"},
+    {"ticker": "278470", "name": "에이피알", "sector": "화장품"},
+    {"ticker": "257720", "name": "실리콘투", "sector": "화장품"},
+    # 정유화학
+    {"ticker": "051910", "name": "LG화학", "sector": "정유화학"},
+    {"ticker": "010950", "name": "S-Oil", "sector": "정유화학"},
+    {"ticker": "011780", "name": "금호석유화학", "sector": "정유화학"},
+    {"ticker": "011170", "name": "롯데케미칼", "sector": "정유화학"},
+    # 금융
+    {"ticker": "105560", "name": "KB금융", "sector": "금융"},
+    {"ticker": "055550", "name": "신한지주", "sector": "금융"},
+    {"ticker": "086790", "name": "하나금융지주", "sector": "금융"},
+    {"ticker": "138040", "name": "메리츠금융지주", "sector": "금융"},
+    {"ticker": "032830", "name": "삼성생명", "sector": "금융"},
+    {"ticker": "006800", "name": "미래에셋증권", "sector": "금융"},
+    # 기타
+    {"ticker": "033780", "name": "KT&G", "sector": "기타"},
+    {"ticker": "066570", "name": "LG전자", "sector": "기타"},
+    {"ticker": "009150", "name": "삼성전기", "sector": "기타"},
+    {"ticker": "021240", "name": "코웨이", "sector": "기타"},
+]
+
+# 주주환원·상법개정 스크리닝 대표 후보군 (실제 지분율·재무·멀티플은 실시간 조회)
+SHAREHOLDER_CANDIDATES: list[dict] = [
+    {"ticker": "004170", "name": "신세계", "sector": "유통", "themes": ["증여·상속", "저PBR"], "catalyst": "2025 결산배당 확대 및 정용진·정유경 계열분리/승계 구도 속 저PBR 해소 압력"},
+    {"ticker": "069960", "name": "현대백화점", "sector": "유통", "themes": ["증여·상속", "자사주소각", "저PBR"], "catalyst": "단일지주 체제 전환 후 자사주 소각·배당 확대 등 밸류업 공시 이행"},
+    {"ticker": "028260", "name": "삼성물산", "sector": "상사", "themes": ["증여·상속", "자사주소각"], "catalyst": "보유 자사주 전량 소각 로드맵 및 삼성그룹 지배구조·상속세 재원 관련 배당 확대"},
+    {"ticker": "078930", "name": "GS", "sector": "지주", "themes": ["증여·상속", "저PBR"], "catalyst": "주가누르기방지법(PBR 0.8x 미만) 관련 승계·배당 확대 수혜 후보 지주사"},
+    {"ticker": "001800", "name": "오리온홀딩스", "sector": "음식료", "themes": ["증여·상속", "순현금여력", "저PBR"], "catalyst": "낮은 부채·현금성 자산 여력과 오너 3세 승계 구도 속 배당성향 상향 기대"},
+    {"ticker": "002380", "name": "KCC", "sector": "정유화학", "themes": ["저PBR", "자사주소각"], "catalyst": "보유 자사주·상장지분 가치 대비 극단적 저PBR 및 행동주의·상법개정 수혜"},
+    {"ticker": "010130", "name": "고려아연", "sector": "철강", "themes": ["경영권분쟁", "자사주소각"], "catalyst": "영풍·MBK와 경영권 분쟁 진행 중 · 자사주 소각 및 지배구조 표 대결 지속"},
+    {"ticker": "000670", "name": "영풍", "sector": "철강", "themes": ["경영권분쟁", "저PBR"], "catalyst": "극저 PBR 구간 · 소수주주/행동주의 자사주 매입 및 자본환원 요구 지속"},
+    {"ticker": "008930", "name": "한미사이언스", "sector": "바이오", "themes": ["경영권분쟁", "증여·상속"], "catalyst": "오너 일가 경영권 분쟁 및 상속세 재원 마련 이슈로 지배구조 개편 주목"},
+    {"ticker": "000990", "name": "DB하이텍", "sector": "반도체", "themes": ["행동주의", "순현금여력", "저PBR"], "catalyst": "낮은 최대주주 지분율과 순현금·저부채 구조로 행동주의/주주환원 요구 빈번"},
+    {"ticker": "111770", "name": "영원무역", "sector": "의류", "themes": ["순현금여력", "증여·상속", "저PBR"], "catalyst": "막대한 순현금·낮은 배당성향 · 2세 승계 완료 후 주주환원 여력 부각"},
+    {"ticker": "057050", "name": "현대홈쇼핑", "sector": "유통", "themes": ["순현금여력", "저PBR"], "catalyst": "시총 대비 높은 현금·투자자산 비중 및 저PBR 대표 가치주"},
+    {"ticker": "058470", "name": "리노공업", "sector": "반도체", "themes": ["증여·상속", "순현금여력"], "catalyst": "고수익·무차입 순현금 구조 · 창업주 고령화 및 승계 이슈 거론"},
+    {"ticker": "402340", "name": "SK스퀘어", "sector": "지주", "themes": ["자사주소각", "저PBR"], "catalyst": "SK하이닉스 배당·NAV 할인율 축소를 위한 적극적 자사주 매입·소각"},
+    {"ticker": "033780", "name": "KT&G", "sector": "기타", "themes": ["자사주소각", "행동주의"], "catalyst": "최대주주 지분 분산 구조 · 3차 상법 자사주 소각 및 배당 확대 대표주"},
+    {"ticker": "021240", "name": "코웨이", "sector": "기타", "themes": ["행동주의", "자사주소각"], "catalyst": "얼라인파트너스 등 행동주의 주주제안 이력 · 주주환원율 상향 압력"},
+    {"ticker": "035420", "name": "NAVER", "sector": "IT, 인터넷", "themes": ["지배구조", "순현금여력"], "catalyst": "창업자/최대주주 지분율 10% 미만 분산 지배구조 · 상법개정 주주권익 강화 민감"},
+    {"ticker": "105560", "name": "KB금융", "sector": "금융", "themes": ["지배구조", "자사주소각"], "catalyst": "과점주주 분산 지배구조 · CET1 기반 자사주 매입·소각 및 배당성향 확대"},
+]
+
+_STOCK_CACHE: dict[str, tuple[float, dict]] = {}
+_STAKE_CACHE: dict[str, tuple[float, float | None]] = {}
+_CACHE_TTL = 60.0
+_STAKE_TTL = 1800.0
+
+
+def _get_json(url: str, timeout: float = 6.0):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://m.stock.naver.com/"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        return json.loads(r.read().decode("utf-8"))
+
+
+def _get_text(url: str, timeout: float = 6.0) -> str:
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": "https://finance.naver.com/"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        raw = r.read()
+        for enc in ("utf-8", "euc-kr", "cp949"):
+            try:
+                return raw.decode(enc)
+            except Exception:
+                continue
+        return raw.decode("utf-8", errors="ignore")
+
+
+def _to_float(val):
+    if val is None:
+        return None
+    s = str(val).replace(",", "").replace("%", "").replace("배", "").replace("원", "").strip()
+    if not s or s in ("-", "N/A"):
+        return None
+    try:
+        return float(s)
+    except Exception:
+        return None
+
+
+def fetch_stock_bundle(code: str) -> dict:
+    code = str(code).strip().upper()
+    now = time.time()
+    cached = _STOCK_CACHE.get(code)
+    if cached and (now - cached[0]) < _CACHE_TTL:
+        return cached[1]
+
+    out = {"code": code, "ok": False}
+    try:
+        basic = _get_json(f"https://m.stock.naver.com/api/stock/{code}/basic")
+        integ = _get_json(f"https://m.stock.naver.com/api/stock/{code}/integration")
+        fin = _get_json(f"https://m.stock.naver.com/api/stock/{code}/finance/annual")
+
+        infos = {row.get("code"): row.get("value") for row in (integ.get("totalInfos") or [])}
+        fi = fin.get("financeInfo") or {}
+        cols = fi.get("trTitleList") or []
+        actual_cols = [c for c in cols if c.get("isConsensus") == "N"]
+        latest_col = actual_cols[-1] if actual_cols else (cols[-1] if cols else None)
+        prev_col = actual_cols[-2] if len(actual_cols) >= 2 else None
+
+        row_map = {}
+        for r in (fi.get("rowList") or []):
+            row_map[r.get("title")] = r.get("columns") or {}
+
+        def _fin_val(title: str, col_obj):
+            if not col_obj:
+                return None
+            k = col_obj.get("key")
+            return ((row_map.get(title) or {}).get(k) or {}).get("value")
+
+        rev_now = _to_float(_fin_val("매출액", latest_col))
+        rev_prev = _to_float(_fin_val("매출액", prev_col))
+        rev_growth = None
+        if rev_now is not None and rev_prev not in (None, 0):
+            rev_growth = round((rev_now - rev_prev) / abs(rev_prev) * 100, 1)
+
+        opm = _fin_val("영업이익률", latest_col)
+        roe = _fin_val("ROE", latest_col)
+        payout = _fin_val("배당성향", latest_col)
+        debt_ratio = _fin_val("부채비율", latest_col)
+        quick_ratio = _fin_val("당좌비율", latest_col)
+        reserve_ratio = _fin_val("유보율", latest_col)
+        per_fin = _fin_val("PER", latest_col)
+        pbr_fin = _fin_val("PBR", latest_col)
+
+        # 개인·외국인·기관 수급 (dealTrendInfos)
+        trends = integ.get("dealTrendInfos") or []
+        latest_trend = trends[0] if trends else {}
+        supply = {
+            "date": latest_trend.get("bizdate", ""),
+            "individual": latest_trend.get("individualPureBuyQuant", "-"),
+            "foreigner": latest_trend.get("foreignerPureBuyQuant", "-"),
+            "organ": latest_trend.get("organPureBuyQuant", "-"),
+            "history": [
+                {
+                    "date": t.get("bizdate", ""),
+                    "individual": t.get("individualPureBuyQuant", "-"),
+                    "foreigner": t.get("foreignerPureBuyQuant", "-"),
+                    "organ": t.get("organPureBuyQuant", "-"),
+                }
+                for t in trends[:5]
+            ],
+        }
+
+        out = {
+            "ok": True,
+            "code": code,
+            "name": basic.get("stockName") or code,
+            "market": (basic.get("stockExchangeType") or {}).get("name") or "",
+            "status": (basic.get("marketStatus") or ""),
+            "price": basic.get("closePrice") or "-",
+            "comparePrice": basic.get("compareToPreviousClosePrice") or "0",
+            "fluctuation": basic.get("fluctuationsRatio") or "0.00",
+            "direction": (basic.get("compareToPreviousPrice") or {}).get("name") or "UNCHANGED",
+            "prevClose": infos.get("lastClosePrice") or "-",
+            "marketCap": infos.get("marketValue") or "-",
+            "per": infos.get("per") or (f"{per_fin}배" if per_fin else "-"),
+            "cnsPer": infos.get("cnsPer") or "-",
+            "pbr": infos.get("pbr") or (f"{pbr_fin}배" if pbr_fin else "-"),
+            "dividendYield": infos.get("dividendYieldRatio") or "-",
+            "foreignRate": infos.get("foreignRate") or "-",
+            "roe": f"{roe}%" if roe not in (None, "-", "N/A") else "-",
+            "opm": f"{opm}%" if opm not in (None, "-", "N/A") else "-",
+            "revGrowth": f"{rev_growth:+.1f}%" if rev_growth is not None else "-",
+            "payout": f"{payout}%" if payout not in (None, "-", "N/A") else "-",
+            "debtRatio": f"{debt_ratio}%" if debt_ratio not in (None, "-", "N/A") else "-",
+            "quickRatio": f"{quick_ratio}%" if quick_ratio not in (None, "-", "N/A") else "-",
+            "reserveRatio": f"{reserve_ratio}%" if reserve_ratio not in (None, "-", "N/A") else "-",
+            "finPeriod": (latest_col or {}).get("title") or "",
+            "supply": supply,
+        }
+        _STOCK_CACHE[code] = (now, out)
+    except Exception as e:
+        out["error"] = str(e)
+    return out
+
+
+def fetch_macro_bundle() -> list[dict]:
+    items = []
+
+    def _add_index(key: str, label: str, url: str, unit: str = ""):
+        try:
+            d = _get_json(url)
+            items.append({
+                "key": key,
+                "label": label,
+                "value": d.get("closePrice") or "-",
+                "change": d.get("compareToPreviousClosePrice") or "0",
+                "ratio": d.get("fluctuationsRatio") or "0.00",
+                "direction": (d.get("compareToPreviousPrice") or {}).get("name") or "UNCHANGED",
+                "unit": unit,
+            })
+        except Exception:
+            items.append({"key": key, "label": label, "value": "-", "change": "0", "ratio": "0.00", "direction": "UNCHANGED", "unit": unit})
+
+    def _add_mkt(key: str, label: str, url: str, unit: str = ""):
+        try:
+            raw = _get_json(url)
+            d = raw.get("result") or raw
+            items.append({
+                "key": key,
+                "label": label,
+                "value": d.get("closePrice") or "-",
+                "change": d.get("fluctuations") or "0",
+                "ratio": d.get("fluctuationsRatio") or "0.00",
+                "direction": (d.get("fluctuationsType") or {}).get("name") or "UNCHANGED",
+                "unit": unit,
+            })
+        except Exception:
+            items.append({"key": key, "label": label, "value": "-", "change": "0", "ratio": "0.00", "direction": "UNCHANGED", "unit": unit})
+
+    tasks = [
+        ("kospi", "코스피", "https://m.stock.naver.com/api/index/KOSPI/basic", "", _add_index),
+        ("kosdaq", "코스닥", "https://m.stock.naver.com/api/index/KOSDAQ/basic", "", _add_index),
+        ("sp500", "S&P 500", "https://api.stock.naver.com/index/.INX/basic", "", _add_index),
+        ("nasdaq", "나스닥", "https://api.stock.naver.com/index/.IXIC/basic", "", _add_index),
+        ("sox", "필라델피아 반도체", "https://api.stock.naver.com/index/.SOX/basic", "", _add_index),
+        ("usdkrw", "원/달러 환율", "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW", "원", _add_mkt),
+        ("wti", "WTI 유가", "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=energy&reutersCode=CLcv1", "$", _add_mkt),
+        ("gold", "국제 금", "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=metals&reutersCode=GCcv1", "$", _add_mkt),
+    ]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        for t in tasks:
+            ex.submit(t[4], t[0], t[1], t[2], t[3])
+    order = {t[0]: idx for idx, t in enumerate(tasks)}
+    items.sort(key=lambda x: order.get(x["key"], 99))
+    return items
+
+
+@app.get("/api/load")
+def api_load():
+    macro = fetch_macro_bundle()
+    # Initial fast batch: top 12 flagship stocks across sectors
+    init_codes = [item["ticker"] for item in UNIVERSE[:12]]
+    quotes = {}
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        futs = {ex.submit(fetch_stock_bundle, c): c for c in init_codes}
+        for f in as_completed(futs):
+            res = f.result()
+            quotes[res["code"]] = res
+    return jsonify({"macro": macro, "calendar": _fetch_live_calendar(), "universe": UNIVERSE, "quotes": quotes})
+
+
+@app.get("/api/quotes")
+def api_quotes():
+    codes_raw = request.args.get("codes", "")
+    codes = [c.strip().upper() for c in codes_raw.split(",") if c.strip()][:28]
+    if not codes:
+        return jsonify({"quotes": {}})
+    quotes = {}
+    with ThreadPoolExecutor(max_workers=16) as ex:
+        futs = {ex.submit(fetch_stock_bundle, c): c for c in codes}
+        for f in as_completed(futs):
+            res = f.result()
+            quotes[res["code"]] = res
+    return jsonify({"quotes": quotes})
+
+
+def fetch_major_stake(code: str) -> float | None:
+    code = str(code).strip().upper()
+    now = time.time()
+    cached = _STAKE_CACHE.get(code)
+    if cached and (now - cached[0]) < _STAKE_TTL:
+        return cached[1]
+    stake = None
+    try:
+        html = _get_text(f"https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}", timeout=6.0)
+        m = re.search(r"최대주주등[^<]*<[^>]*>.*?([0-9]+\.[0-9]+)", html, re.S)
+        if m:
+            stake = float(m.group(1))
+    except Exception:
+        pass
+    _STAKE_CACHE[code] = (now, stake)
+    return stake
+
+
+@app.get("/api/shareholder")
+def api_shareholder():
+    extra = (request.args.get("extra") or "").strip()
+    extra_codes = [c.strip().upper() for c in extra.split(",") if c.strip()]
+    items = [dict(x) for x in SHAREHOLDER_CANDIDATES]
+    seen_codes = {x["ticker"] for x in items}
+    for ec in extra_codes:
+        if ec not in seen_codes:
+            items.append({"ticker": ec, "name": ec, "sector": "직접추가", "themes": ["직접추가"], "catalyst": "사용자가 추가한 주주환원 스크리닝 종목"})
+            seen_codes.add(ec)
+
+    def _enrich(item: dict) -> dict:
+        code = item["ticker"]
+        q = fetch_stock_bundle(code)
+        stake = fetch_major_stake(code)
+        return {
+            **item,
+            "name": q.get("name") or item["name"],
+            "quote": q,
+            "majorStake": stake,
+        }
+
+    results = []
+    with ThreadPoolExecutor(max_workers=12) as ex:
+        futs = [ex.submit(_enrich, it) for it in items]
+        for f in as_completed(futs):
+            results.append(f.result())
+
+    order = {it["ticker"]: idx for idx, it in enumerate(items)}
+    results.sort(key=lambda x: order.get(x["ticker"], 999))
+    return jsonify({"items": results})
+
+
+_CAL_CACHE: dict = {"ts": 0.0, "data": []}
+
+
+_COUNTRY_KO = {"US": "미국", "CN": "중국", "JP": "일본", "EU": "유로존", "KR": "한국"}
+_MACRO_TERMS = [
+    ("Consumer Price Index ex Food & Energy", "근원 소비자물가지수(Core CPI)"),
+    ("Consumer Price Index", "소비자물가지수(CPI)"),
+    ("Producer Price Index ex Food & Energy", "근원 생산자물가지수(Core PPI)"),
+    ("Producer Price Index", "생산자물가지수(PPI)"),
+    ("Core Personal Consumption Expenditures", "근원 PCE 물가지수"),
+    ("Personal Consumption Expenditures", "PCE 물가지수"),
+    ("Initial Jobless Claims", "신규 실업수당 청구건수"),
+    ("Continuing Jobless Claims", "연속 실업수당 청구건수"),
+    ("Nonfarm Payrolls", "비농업 부문 고용지표"),
+    ("Nonfarm Productivity", "비농업 노동생산성"),
+    ("ADP Employment Change 4-week average", "ADP 주간 민간고용 4주 평균"),
+    ("ADP Employment Change", "ADP 민간고용 변화"),
+    ("Unemployment Rate", "실업률"),
+    ("Interest Rate Projections - Longer", "연준 장기 금리 전망(점도표)"),
+    ("Interest Rate Projections - 1st year", "연준 1년 뒤 금리 전망"),
+    ("Interest Rate Projections - 2nd year", "연준 2년 뒤 금리 전망"),
+    ("Interest Rate Projections - Current", "연준 올해 금리 전망"),
+    ("Interest Rate Projections", "연준 금리 전망(점도표)"),
+    ("Fed Interest Rate Decision", "연준 기준금리 결정"),
+    ("FOMC Press Conference", "FOMC 기자회견"),
+    ("Retail Sales", "소매판매"),
+    ("Industrial Production", "산업생산"),
+    ("Trade Balance", "무역수지"),
+    ("Exports", "수출"),
+    ("Imports", "수입"),
+    ("Gross Domestic Product", "국내총생산(GDP)"),
+    ("GDP", "국내총생산(GDP)"),
+    ("Michigan Consumer Sentiment", "미시간대 소비자심리지수"),
+    ("Durable Goods Orders", "내구재 주문"),
+    ("Factory Orders", "공장수주"),
+    ("Building Permits", "건축허가"),
+    ("Housing Starts", "주택착공건수"),
+    ("Existing Home Sales", "기존주택판매"),
+    ("New Home Sales", "신규주택판매"),
+    ("Monthly Budget Statement", "월간 재정수지"),
+    ("Tankan Large Manufacturing", "단칸 대형제조업 지수"),
+]
+
+
+def _ko_macro_title(name: str) -> str:
+    s = (name or "").strip()
+    for en, ko in _MACRO_TERMS:
+        if en in s:
+            s = s.replace(en, ko)
+    s = s.replace("(YoY)", "(전년비)").replace("(MoM)", "(전월비)").replace("(QoQ)", "(전분기비)")
+    return s
+
+
+def _fetch_live_calendar() -> list[dict]:
+    now_t = time.time()
+    if _CAL_CACHE["data"] and (now_t - _CAL_CACHE["ts"]) < 120:
+        return _CAL_CACHE["data"]
+    out: list[dict] = []
+    try:
+        now_dt = datetime.now()
+        start_iso = (now_dt - timedelta(days=2)).strftime("%Y-%m-%dT00:00:00Z")
+        end_iso = (now_dt + timedelta(days=5)).strftime("%Y-%m-%dT23:59:59Z")
+        url = (
+            f"https://calendar-api.fxstreet.com/en/api/v1/eventDates/{start_iso}/{end_iso}"
+            "?&volatilities=HIGH&volatilities=MEDIUM&countries=US&countries=EU&countries=JP&countries=CN&countries=KR"
+        )
+        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://www.fxstreet.com/"})
+        with urllib.request.urlopen(req, timeout=8) as resp:
+            raw = json.loads(resp.read().decode("utf-8"))
+        for x in (raw or []):
+            du = x.get("dateUtc") or ""
+            try:
+                dt_kst = datetime.fromisoformat(du.replace("Z", "+00:00")) + timedelta(hours=9)
+                date_str = dt_kst.strftime("%m-%d %H:%M")
+                is_past = dt_kst.replace(tzinfo=None) <= now_dt
+            except Exception:
+                date_str = du[:16].replace("T", " ")
+                is_past = False
+            unit = x.get("unit") or ""
+            if unit == "%":
+                fmt = lambda v: f"{v}%" if v is not None else ""
+            elif unit == "$":
+                fmt = lambda v: f"${v}" if v is not None else ""
+            else:
+                fmt = lambda v: f"{v}" if v is not None else ""
+            out.append({
+                "date": date_str,
+                "country": _COUNTRY_KO.get(x.get("countryCode") or "", x.get("countryCode") or ""),
+                "impact": "High" if x.get("volatility") == "HIGH" else "Medium",
+                "title": _ko_macro_title(x.get("name") or ""),
+                "actual": fmt(x.get("actual")),
+                "forecast": fmt(x.get("consensus")),
+                "previous": fmt(x.get("previous")),
+                "isPast": is_past,
+            })
+        out.sort(key=lambda r: (0 if r["actual"] else 1, r["date"]), reverse=False)
+        # Keep most recent released + upcoming high-impact items
+        released = [r for r in out if r["actual"]][-10:][::-1]
+        upcoming = [r for r in out if not r["actual"] and not r["isPast"]][:8]
+        out = released + upcoming
+        if out:
+            _CAL_CACHE["ts"] = now_t
+            _CAL_CACHE["data"] = out
+    except Exception:
+        pass
+    return out or _CAL_CACHE["data"]
+
+
+@app.get("/api/macro")
+def api_macro():
+    return jsonify({"macro": fetch_macro_bundle(), "calendar": _fetch_live_calendar()})
+
+
+@app.get("/api/search")
+def api_search():
+    q = (request.args.get("q") or "").strip()
+    if not q:
+        return jsonify({"items": []})
+    try:
+        url = "https://ac.stock.naver.com/ac?q=" + urllib.parse.quote(q) + "&target=stock"
+        data = _get_json(url)
+        items = [
+            {"code": it.get("code"), "name": it.get("name"), "market": it.get("typeName") or ""}
+            for it in (data.get("items") or [])
+            if it.get("nationCode") == "KOR" and it.get("code")
+        ][:12]
+        return jsonify({"items": items})
+    except Exception as e:
+        return jsonify({"items": [], "error": str(e)})
+
+
+@app.get("/api/chart")
+def api_chart():
+    code = (request.args.get("code") or "").strip().upper()
+    period = (request.args.get("period") or "day").strip().lower()
+    if period not in ("day", "week", "month"):
+        period = "day"
+    if not code:
+        return jsonify({"candles": []})
+
+    now_dt = datetime.now()
+    days_back = {"day": 420, "week": 1600, "month": 4500}[period]
+    start_str = (now_dt - timedelta(days=days_back)).strftime("%Y%m%d0000")
+    end_str = (now_dt + timedelta(days=2)).strftime("%Y%m%d2359")
+    try:
+        url = f"https://api.stock.naver.com/chart/domestic/item/{code}/{period}?startDateTime={start_str}&endDateTime={end_str}"
+        raw = _get_json(url)
+        candles = [
+            {
+                "date": c.get("localDate") or "",
+                "open": c.get("openPrice"),
+                "high": c.get("highPrice"),
+                "low": c.get("lowPrice"),
+                "close": c.get("closePrice"),
+                "vol": c.get("accumulatedTradingVolume") or 0,
+            }
+            for c in (raw or [])
+            if c.get("closePrice") is not None
+        ]
+        return jsonify({"code": code, "period": period, "candles": candles[-220:]})
+    except Exception as e:
+        return jsonify({"code": code, "period": period, "candles": [], "error": str(e)})
+
+
+@app.get("/api/news")
+def api_news():
+    code = (request.args.get("code") or "").strip()
+    if not code:
+        return jsonify({"news": [], "disclosures": []})
+    news_list = []
+    disc_list = []
+
+    stock_name = ""
+    try:
+        cached = _STOCK_CACHE.get(code.upper())
+        if cached:
+            stock_name = cached[1].get("name") or ""
+        if not stock_name:
+            b = _get_json(f"https://m.stock.naver.com/api/stock/{code}/basic")
+            stock_name = b.get("stockName") or ""
+    except Exception:
+        pass
+
+    core_name = re.sub(r"(홀딩스|지주|우B|우)$", "", stock_name).strip()
+    fin_kw = ("실적", "매출", "영업이익", "배당", "자사주", "소각", "지분", "주가", "목표가", "투자", "수주", "계약", "임상", "허가", "공시", "상법", "밸류업", "승계", "상속", "분쟁", "인수", "합병")
+    noise_kw = ("[포토]", "[인사]", "[부고]", "[화촉]", "[표]", "[트렌드+", "봉사단", "기부", "나눔", "팝업스토어")
+
+    def _has_name(text: str, nm: str) -> bool:
+        if not nm or len(nm) < 2:
+            return False
+        if re.fullmatch(r"[A-Za-z0-9]+", nm):
+            return bool(re.search(rf"(?<![A-Za-z0-9]){re.escape(nm)}(?![A-Za-z0-9])", text, re.I))
+        return nm in text
+
+    try:
+        raw_news = _get_json(f"https://m.stock.naver.com/api/news/stock/{code}?pageSize=30&page=1")
+        candidates = []
+        seen_titles = set()
+        for group in (raw_news or []):
+            for art in (group.get("items") or []):
+                title = html_lib.unescape(art.get("titleFull") or art.get("title") or "").strip()
+                body = html_lib.unescape(art.get("body") or "").strip()
+                if not title:
+                    continue
+                norm = re.sub(r"[^가-힣A-Za-z0-9]", "", title)[:16]
+                if norm and norm in seen_titles:
+                    continue
+
+                if any(nk in title for nk in noise_kw):
+                    continue
+
+                score = 0
+                if _has_name(title, stock_name) or _has_name(title, core_name):
+                    score += 3
+                if _has_name(body, stock_name) or _has_name(body, core_name):
+                    score += 1
+                if any(fk in title or fk in body for fk in fin_kw):
+                    score += 1
+
+                # 제목·본문 모두 종목명 없으면 제외 (단순 키워드/업종 뭉뚱그린 기사 필터링)
+                if not (_has_name(title, stock_name) or _has_name(title, core_name) or _has_name(body, stock_name) or _has_name(body, core_name)):
+                    continue
+
+                seen_titles.add(norm)
+                oid = art.get("officeId", "")
+                aid = art.get("articleId", "")
+                candidates.append((
+                    score,
+                    art.get("datetime") or "",
+                    {
+                        "title": title,
+                        "office": art.get("officeName") or "",
+                        "dt": art.get("datetime") or "",
+                        "url": f"https://n.news.naver.com/mnews/article/{oid}/{aid}" if oid and aid else "",
+                    },
+                ))
+        candidates.sort(key=lambda x: (x[0], x[1]), reverse=True)
+        news_list = [c[2] for c in candidates[:12]]
+    except Exception:
+        pass
+
+    try:
+        raw_disc = _get_json(f"https://m.stock.naver.com/api/stock/{code}/disclosure?pageSize=10&page=1")
+        for d in (raw_disc or [])[:10]:
+            did = d.get("disclosureId") or ""
+            dt_raw = (d.get("datetime") or "").replace("T", " ")[:16]
+            disc_list.append({
+                "title": html_lib.unescape((d.get("title") or "").strip()),
+                "source": d.get("author") or "공시",
+                "dt": dt_raw,
+                "url": f"https://m.stock.naver.com/domestic/stock/{code}/notice/{did}" if did else f"https://m.stock.naver.com/domestic/stock/{code}/notice",
+            })
+    except Exception:
+        pass
+
+    return jsonify({"news": news_list, "disclosures": disc_list})
+
+
+@app.get("/")
+def serve_index():
+    return send_from_directory(".", "index.html")
+
+
+@app.get("/<path:filename>")
+def serve_static_file(filename):
+    return send_from_directory(".", filename)
+
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port=int(os.environ.get("PORT", 5000)))
