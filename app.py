@@ -779,6 +779,58 @@ def api_chart():
         return jsonify({"code": code, "period": period, "candles": [], "error": str(e)})
 
 
+_BIO_DEALS_CACHE = {"ts": 0, "items": []}
+
+
+@app.get("/api/bio-deals")
+def api_bio_deals():
+    import email.utils
+    import xml.etree.ElementTree as ET
+
+    force = request.args.get("refresh") == "1"
+    now = time.time()
+    if not force and _BIO_DEALS_CACHE["items"] and now - _BIO_DEALS_CACHE["ts"] < 600:
+        return jsonify({"items": _BIO_DEALS_CACHE["items"], "cached": True})
+
+    out = []
+    queries = [
+        ("국내", "바이오 기술이전 OR M&A OR 인수 OR 라이선스", "ko&gl=KR&ceid=KR:ko"),
+        ("글로벌", "biotech licensing deal OR buyout OR acquisition billion OR million", "en-US&gl=US&ceid=US:en"),
+    ]
+    for region, q, hl in queries:
+        try:
+            url = f"https://news.google.com/rss/search?q={urllib.parse.quote(q)}&hl={hl}"
+            req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+            xml_data = urllib.request.urlopen(req, timeout=6).read()
+            root = ET.fromstring(xml_data)
+            for it in root.findall(".//item")[:8]:
+                raw_title = (it.findtext("title") or "").strip()
+                src = ""
+                if " - " in raw_title:
+                    parts = raw_title.rsplit(" - ", 1)
+                    raw_title, src = parts[0].strip(), parts[1].strip()
+                pub_raw = (it.findtext("pubDate") or "").strip()
+                date_str = pub_raw[:16]
+                try:
+                    dt = email.utils.parsedate_to_datetime(pub_raw)
+                    date_str = dt.astimezone(timezone(timedelta(hours=9))).strftime("%m-%d %H:%M")
+                except Exception:
+                    pass
+                out.append({
+                    "region": region,
+                    "title": raw_title,
+                    "source": src or region,
+                    "date": date_str,
+                    "link": (it.findtext("link") or "").strip(),
+                })
+        except Exception:
+            pass
+    if out:
+        _BIO_DEALS_CACHE["ts"] = now
+        _BIO_DEALS_CACHE["items"] = out
+    return jsonify({"items": _BIO_DEALS_CACHE["items"], "cached": False})
+
+
 @app.get("/api/news")
 def api_news():
     code = (request.args.get("code") or "").strip()

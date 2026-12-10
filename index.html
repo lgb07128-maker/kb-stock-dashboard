@@ -610,6 +610,7 @@
         <button class="add-btn" id="btnOpenBioModal">+ 바이오</button>
       </div>
       <div class="cards-grid" id="bioList"></div>
+      <div id="bioLiveDealsBox" style="margin-top:14px;"></div>
     </section>
 
     <!-- 2. SHAREHOLDER RETURN SCREENING -->
@@ -831,9 +832,9 @@
         <div>
           <label>구분</label>
           <select id="fBioCat">
-            <option value="학회 일정">학회 일정</option>
-            <option value="임상·허가">임상·허가</option>
-            <option value="기술이전·파이프라인">기술이전·파이프라인</option>
+            <option value="학회">학회</option>
+            <option value="기술이전·M&A">기술이전·M&A</option>
+            <option value="임상">임상</option>
           </select>
         </div>
         <div>
@@ -925,7 +926,7 @@
       loadingQuotes: false,
     };
 
-    const BIO_FILTERS = ['전체', '학회 일정', '임상·허가', '기술이전·파이프라인'];
+    const BIO_FILTERS = ['전체', '학회', '기술이전·M&A', '임상'];
 
     const SH_FILTERS = [
       '전체 후보',
@@ -1791,55 +1792,125 @@
       });
     }
 
+    state.bioLiveDeals = [];
+    state.bioLiveLoaded = false;
+
+    async function loadBioDeals(force = false) {
+      try {
+        const r = await fetch('api/bio-deals' + (force ? '?refresh=1' : ''));
+        if (r.ok) {
+          const d = await r.json();
+          state.bioLiveDeals = d.items || [];
+          state.bioLiveLoaded = true;
+          renderBioLiveDeals();
+        }
+      } catch {}
+    }
+
+    function renderBioLiveDeals() {
+      const box = document.getElementById('bioLiveDealsBox');
+      if (!box) return;
+      if (state.bioFilter !== '전체' && state.bioFilter !== '기술이전·M&A') {
+        box.innerHTML = '';
+        return;
+      }
+      const rows = state.bioLiveDeals || [];
+      box.innerHTML = `
+        <div class="card" style="padding:14px 16px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+            <span style="font-size:14px;font-weight:800;">📡 실시간 기술이전·M&A 뉴스 피드 (국내·글로벌)</span>
+            <button class="link-btn" id="btnRefreshBioDeals">🔄 새로고침</button>
+          </div>
+          ${rows.length ? rows.map(n => `
+            <div style="padding:7px 0;border-top:1px solid var(--line-outer);display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:12.5px;">
+              <div style="min-width:0;flex:1;">
+                <span class="sector-tag" style="font-size:10.5px;padding:2px 6px;margin-right:4px;">${esc(n.region)}</span>
+                <a href="${esc(n.link)}" target="_blank" rel="noopener" style="color:var(--ink);font-weight:700;text-decoration:none;">${esc(n.title)}</a>
+                <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${esc(n.source)} · ${esc(n.date)}</div>
+              </div>
+            </div>
+          `).join('') : `<div style="font-size:12.5px;color:var(--ink-muted);">실시간 기술이전·M&A 피드를 불러오는 중...</div>`}
+        </div>
+      `;
+      const btn = document.getElementById('btnRefreshBioDeals');
+      if (btn) btn.onclick = () => loadBioDeals(true);
+    }
+
     function renderBio() {
       const q = (document.getElementById('searchBio').value || '').trim().toLowerCase();
       const items = readByPrefix(PREFIX_BIO)
         .filter(b => b && (state.bioFilter === '전체' || b.cat === state.bioFilter))
-        .filter(b => !q || [b.cat, b.date, b.title, b.body, b.related].join(' ').toLowerCase().includes(q))
-        .sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+        .filter(b => !q || [b.cat, b.date, b.title, b.overview, b.participants, b.presentations, b.abstractDate, b.dealSize, b.country, b.phase, b.pipeline, b.indication, b.endpointResult, b.body, b.related].join(' ').toLowerCase().includes(q))
+        .sort((a, b) => (a.cat || '').localeCompare(b.cat || '') || (b.date || '').localeCompare(a.date || ''));
       const el = document.getElementById('bioList');
       if (!items.length) {
-        el.innerHTML = `<div class="empty">등록된 바이오 학회·임상 일정이 없어요.</div>`;
-        return;
-      }
-      el.innerHTML = items.map(b => {
-        const relList = String(b.related || '').split(',').map(x => x.trim()).filter(Boolean);
-        const relHtml = relList.length
-          ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px;">
-               <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-right:2px;">관련 종목</span>
-               ${relList.map(r => `<span class="sector-tag">${esc(r)}</span>`).join('')}
-             </div>`
-          : '';
-        return `
-          <article class="card">
-            <div class="card-head">
-              <span class="note-cat">${esc(b.cat || '학회 일정')}</span>
-              <span class="event-date">${esc(b.date || '')}</span>
-            </div>
-            <div class="note-title">${esc(b.title)}</div>
-            <div class="thesis-box">${esc(b.body)}</div>
-            ${relHtml}
-            <div class="card-foot">
-              <span></span>
-              <div class="mini-actions">
-                <button class="link-btn" data-edit-bio="${esc(b.id)}">수정</button>
-                <button class="link-btn danger" data-del-bio="${esc(b.id)}">삭제</button>
+        el.innerHTML = `<div class="empty">등록된 바이오 학회·딜·임상 항목이 없어요.</div>`;
+      } else {
+        el.innerHTML = items.map(b => {
+          const relList = String(b.related || '').split(',').map(x => x.trim()).filter(Boolean);
+          const relHtml = relList.length
+            ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px;">
+                 <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-right:2px;">관련 종목</span>
+                 ${relList.map(r => `<span class="sector-tag">${esc(r)}</span>`).join('')}
+               </div>`
+            : '';
+          let detailRows = '';
+          if (b.cat === '학회') {
+            detailRows = `
+              ${b.overview ? `<div style="font-size:12.5px;margin:4px 0;"><strong>개요:</strong> ${esc(b.overview)}</div>` : ''}
+              ${b.abstractDate ? `<div style="font-size:12.5px;margin:4px 0;"><strong>초록 공개:</strong> ${esc(b.abstractDate)}</div>` : ''}
+              ${b.participants ? `<div style="font-size:12.5px;margin:4px 0;"><strong>참여 기업:</strong> ${esc(b.participants)}</div>` : ''}
+              ${b.presentations ? `<div style="font-size:12.5px;margin:4px 0;"><strong>발표 일시:</strong> ${esc(b.presentations)}</div>` : ''}
+            `;
+          } else if (b.cat === '기술이전·M&A') {
+            detailRows = `
+              ${b.dealSize ? `<div style="font-size:12.5px;margin:4px 0;color:var(--accent-dark);font-weight:700;">💰 계약 규모: ${esc(b.dealSize)}</div>` : ''}
+            `;
+          } else if (b.cat === '임상') {
+            detailRows = `
+              <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin:6px 0;font-size:12px;">
+                ${b.country ? `<div><span style="color:var(--ink-muted);font-weight:700;">국가</span><br><strong>${esc(b.country)}</strong></div>` : ''}
+                ${b.phase ? `<div><span style="color:var(--ink-muted);font-weight:700;">단계</span><br><strong>${esc(b.phase)}</strong></div>` : ''}
+                ${b.pipeline ? `<div><span style="color:var(--ink-muted);font-weight:700;">파이프라인</span><br><strong>${esc(b.pipeline)}</strong></div>` : ''}
+                ${b.indication ? `<div><span style="color:var(--ink-muted);font-weight:700;">적응증</span><br><strong>${esc(b.indication)}</strong></div>` : ''}
               </div>
-            </div>
-          </article>
-        `;
-      }).join('');
-      el.querySelectorAll('[data-edit-bio]').forEach(b => b.onclick = () => openBioModal(b.dataset.editBio));
-      el.querySelectorAll('[data-del-bio]').forEach(b => {
-        b.onclick = () => { localStorage.removeItem(PREFIX_BIO + b.dataset.delBio); renderBio(); };
-      });
+              ${b.endpointResult ? `<div style="font-size:12.5px;margin:4px 0;font-weight:700;">📊 주요 지표: ${esc(b.endpointResult)}</div>` : ''}
+            `;
+          }
+          return `
+            <article class="card">
+              <div class="card-head">
+                <span class="note-cat">${esc(b.cat || '학회')}</span>
+                <span class="event-date">${esc(b.date || '')}</span>
+              </div>
+              <div class="note-title">${esc(b.title)}</div>
+              ${detailRows}
+              ${b.body ? `<div class="thesis-box" style="margin-top:6px;">${esc(b.body)}</div>` : ''}
+              ${relHtml}
+              <div class="card-foot">
+                <span></span>
+                <div class="mini-actions">
+                  <button class="link-btn" data-edit-bio="${esc(b.id)}">수정</button>
+                  <button class="link-btn danger" data-del-bio="${esc(b.id)}">삭제</button>
+                </div>
+              </div>
+            </article>
+          `;
+        }).join('');
+        el.querySelectorAll('[data-edit-bio]').forEach(b => b.onclick = () => openBioModal(b.dataset.editBio));
+        el.querySelectorAll('[data-del-bio]').forEach(b => {
+          b.onclick = () => { localStorage.removeItem(PREFIX_BIO + b.dataset.delBio); renderBio(); };
+        });
+      }
+      renderBioLiveDeals();
+      if (!state.bioLiveLoaded) loadBioDeals();
     }
 
     function openBioModal(id = null) {
       const existing = id ? JSON.parse(localStorage.getItem(PREFIX_BIO + id) || 'null') : null;
       state.editingBioId = id;
-      document.getElementById('bioModalTitle').textContent = existing ? '바이오 일정·임상 수정' : '바이오 일정·임상 추가';
-      document.getElementById('fBioCat').value = existing ? (existing.cat || '학회 일정') : '학회 일정';
+      document.getElementById('bioModalTitle').textContent = existing ? '바이오 학회·딜·임상 수정' : '바이오 학회·딜·임상 추가';
+      document.getElementById('fBioCat').value = existing ? (existing.cat || '학회') : '학회';
       document.getElementById('fBioDate').value = existing ? (existing.date || '') : todayStr();
       document.getElementById('fBioTitle').value = existing ? (existing.title || '') : '';
       document.getElementById('fBioBody').value = existing ? (existing.body || '') : '';
