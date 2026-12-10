@@ -681,30 +681,6 @@
       </div>
       <div class="macro-grid" id="macroGrid"></div>
 
-      <div class="section-head" style="margin-top:16px;">
-        <div style="display:flex;align-items:center;gap:8px;">
-          <div class="section-title">📊 마켓 히트맵</div>
-          <div style="display:flex;gap:4px;">
-            <button class="chip active" id="btnHeatmapKospi" style="padding:4px 10px;font-size:11.5px;">코스피</button>
-            <button class="chip" id="btnHeatmapKosdaq" style="padding:4px 10px;font-size:11.5px;">코스닥</button>
-          </div>
-        </div>
-        <span class="ticker-code">시총 상위 60</span>
-      </div>
-      <div class="card" style="padding:10px;margin-bottom:14px;">
-        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;font-size:11px;color:var(--ink-muted);">
-          <span id="heatmapSubtitle">코스피 시가총액 상위 60 (종목 클릭 시 상세 이동)</span>
-          <div style="display:flex;align-items:center;gap:4px;font-size:10.5px;">
-            <span style="color:#2563eb;font-weight:700;">-5%</span>
-            <div style="width:52px;height:7px;border-radius:4px;background:linear-gradient(90deg, #1d4ed8 0%, #60a5fa 35%, #64748b 50%, #f87171 65%, #b91c1c 100%);"></div>
-            <span style="color:#dc2626;font-weight:700;">+5%</span>
-          </div>
-        </div>
-        <div id="heatmapContainer" style="position:relative;width:100%;height:360px;border-radius:12px;overflow:hidden;background:#f1f5f9;">
-          <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-muted);font-size:13px;">히트맵 불러오는 중...</div>
-        </div>
-      </div>
-
       <div class="section-head" style="margin-top:14px;">
         <div class="section-title">이번 주 실시간 경제지표 결과</div>
         <span class="ticker-code">실제 · 예상 · 이전</span>
@@ -731,6 +707,30 @@
 
     <!-- 5. NOTES (시황 정리) -->
     <section id="tab-notes" class="hidden">
+      <div class="section-head" style="margin-top:2px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="section-title">📊 마켓 히트맵</div>
+          <div style="display:flex;gap:4px;">
+            <button class="chip active" id="btnHeatmapKospi" style="padding:4px 10px;font-size:11.5px;">코스피</button>
+            <button class="chip" id="btnHeatmapKosdaq" style="padding:4px 10px;font-size:11.5px;">코스닥</button>
+          </div>
+        </div>
+        <span class="ticker-code">시총 상위 60</span>
+      </div>
+      <div class="card" style="padding:10px;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;font-size:11px;color:var(--ink-muted);">
+          <span id="heatmapSubtitle">코스피 시가총액 상위 60 (종목 클릭 시 상세 이동)</span>
+          <div style="display:flex;align-items:center;gap:4px;font-size:10.5px;">
+            <span style="color:#2563eb;font-weight:700;">-5%</span>
+            <div style="width:52px;height:7px;border-radius:4px;background:linear-gradient(90deg, #1d4ed8 0%, #60a5fa 35%, #64748b 50%, #f87171 65%, #b91c1c 100%);"></div>
+            <span style="color:#dc2626;font-weight:700;">+5%</span>
+          </div>
+        </div>
+        <div id="heatmapContainer" style="position:relative;width:100%;height:360px;border-radius:12px;overflow:hidden;background:#f1f5f9;">
+          <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-muted);font-size:13px;">히트맵 불러오는 중...</div>
+        </div>
+      </div>
+
       <div class="toolbar">
         <input class="search-input" id="searchNote" type="search" placeholder="시황 이슈·관련 종목 검색..." />
         <button class="add-btn" id="btnOpenNoteModal">+ 시황</button>
@@ -2410,7 +2410,7 @@
       document.getElementById('tab-notes').classList.toggle('hidden', tabName !== 'notes');
       if (tabName === 'shareholder' && !state.shLoaded) loadShareholder();
       if (tabName === 'high52' && !state.high52Loaded) loadHigh52();
-      if (tabName === 'macro' && typeof loadAndRenderHeatmap === 'function') requestAnimationFrame(() => loadAndRenderHeatmap());
+      if (tabName === 'notes' && typeof loadAndRenderHeatmap === 'function') requestAnimationFrame(() => loadAndRenderHeatmap());
     }
 
     function openStockModal(ticker = null) {
@@ -3662,7 +3662,7 @@
     document.getElementById('btnHeatmapKospi')?.addEventListener('click', () => loadAndRenderHeatmap('KOSPI'));
     document.getElementById('btnHeatmapKosdaq')?.addEventListener('click', () => loadAndRenderHeatmap('KOSDAQ'));
     window.addEventListener('resize', () => {
-      if (state.tab === 'macro' && heatmapDataCache[currentHeatmapMarket]) {
+      if (state.tab === 'notes' && heatmapDataCache[currentHeatmapMarket]) {
         const container = document.getElementById('heatmapContainer');
         if (container) renderHeatmapView(heatmapDataCache[currentHeatmapMarket], container);
       }
