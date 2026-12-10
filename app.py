@@ -40,6 +40,13 @@ def _init_db():
                         PRIMARY KEY (user_id, ticker)
                     )
                 """)
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS user_feedback (
+                        id SERIAL PRIMARY KEY,
+                        message TEXT NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """)
             conn.commit()
     except Exception:
         pass
@@ -765,7 +772,61 @@ def api_auth_config():
 
 @app.get("/api/auth/me")
 def api_auth_me():
-    return jsonify({"user": session.get("user")})
+    u = session.get("user")
+    is_owner = bool(u and (u.get("email") or "").lower() == "lgb07128@gmail.com")
+    return jsonify({"user": u, "isOwner": is_owner})
+
+
+@app.post("/api/feedback")
+def api_feedback_post():
+    if not DATABASE_URL:
+        return jsonify({"ok": False, "error": "db_not_configured"}), 503
+    data = request.get_json(silent=True) or {}
+    msg = (data.get("message") or "").strip()
+    if not msg or len(msg) > 1000:
+        return jsonify({"ok": False, "error": "invalid_message"}), 400
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("INSERT INTO user_feedback (message) VALUES (%s)", (msg,))
+            conn.commit()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.get("/api/feedback")
+def api_feedback_get():
+    u = session.get("user")
+    if not u or (u.get("email") or "").lower() != "lgb07128@gmail.com":
+        return jsonify({"error": "forbidden"}), 403
+    if not DATABASE_URL:
+        return jsonify({"items": []})
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("SELECT id, message, to_char(created_at AT TIME ZONE 'Asia/Seoul', 'YYYY-MM-DD HH24:MI') FROM user_feedback ORDER BY id DESC LIMIT 100")
+                rows = cur.fetchall()
+        return jsonify({"items": [{"id": r[0], "message": r[1], "createdAt": r[2]} for r in rows]})
+    except Exception as e:
+        return jsonify({"items": [], "error": str(e)}), 500
+
+
+@app.delete("/api/feedback/<int:fid>")
+def api_feedback_delete(fid):
+    u = session.get("user")
+    if not u or (u.get("email") or "").lower() != "lgb07128@gmail.com":
+        return jsonify({"error": "forbidden"}), 403
+    try:
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("DELETE FROM user_feedback WHERE id = %s", (fid,))
+            conn.commit()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
 
 
 @app.post("/api/auth/google")
