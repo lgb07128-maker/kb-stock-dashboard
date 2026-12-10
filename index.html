@@ -1397,8 +1397,53 @@
       `;
     }
 
+    state.previewStocks = {};
+
+    async function openRelatedStock(nameOrTicker) {
+      const q = String(nameOrTicker || '').trim();
+      if (!q) return;
+      const ql = q.toLowerCase();
+      const found = mergedStocks().find(x =>
+        String(x.ticker || '').toLowerCase() === ql ||
+        String(x.name || '').toLowerCase() === ql
+      );
+      if (found) {
+        state.detailTab = 'info';
+        openStockDetail(found.ticker);
+        return;
+      }
+      try {
+        const sr = await fetch('api/search?q=' + encodeURIComponent(q));
+        if (sr.ok) {
+          const sd = await sr.json();
+          const items = sd.items || [];
+          const pick = items.find(i => String(i.name || '').toLowerCase() === ql) || items[0];
+          if (pick && pick.ticker) {
+            state.previewStocks[pick.ticker] = {
+              id: 'pre_' + pick.ticker,
+              name: pick.name,
+              ticker: pick.ticker,
+              sector: pick.sector || '기타',
+              folder: '미등록',
+              status: '관찰중',
+              isPreset: true,
+            };
+            state.detailTab = 'info';
+            openStockDetail(pick.ticker);
+            const qr = await fetch('api/quotes?codes=' + encodeURIComponent(pick.ticker));
+            if (qr.ok) {
+              const qd = await qr.json();
+              Object.assign(state.quotes, qd.quotes || {});
+              if (state.detailTicker === pick.ticker) openStockDetail(pick.ticker);
+            }
+            return;
+          }
+        }
+      } catch {}
+    }
+
     function openStockDetail(ticker) {
-      const s = mergedStocks().find(x => x.ticker === ticker);
+      const s = mergedStocks().find(x => x.ticker === ticker) || state.previewStocks[ticker];
       if (!s) return;
       state.detailTicker = ticker;
       const body = document.getElementById('stockDetailBody');
@@ -1666,7 +1711,7 @@
         const relHtml = relList.length
           ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px;">
                <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-right:2px;">관련 종목</span>
-               ${relList.map(r => `<span class="sector-tag">${esc(r)}</span>`).join('')}
+               ${relList.map(r => `<button type="button" class="sector-tag" style="cursor:pointer;" data-rel-stock="${esc(r)}">${esc(r)} ↗</button>`).join('')}
              </div>`
           : '';
         return `
@@ -1882,7 +1927,7 @@
           const relHtml = relList.length
             ? `<div style="display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 4px;">
                  <span style="font-size:11.5px;font-weight:700;color:var(--ink-muted);margin-right:2px;">관련 종목</span>
-                 ${relList.map(r => `<span class="sector-tag">${esc(r)}</span>`).join('')}
+                 ${relList.map(r => `<button type="button" class="sector-tag" style="cursor:pointer;" data-rel-stock="${esc(r)}">${esc(r)} ↗</button>`).join('')}
                </div>`
             : '';
           let detailRows = '';
@@ -2465,6 +2510,10 @@
       renderNotes();
     };
 
+    document.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-rel-stock]');
+      if (btn) openRelatedStock(btn.dataset.relStock);
+    });
     document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => document.getElementById(b.dataset.close).classList.remove('open'));
     document.querySelectorAll('.modal-backdrop').forEach(m => m.onclick = e => { if (e.target === m) m.classList.remove('open'); });
