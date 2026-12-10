@@ -747,11 +747,7 @@
 
   <!-- MODAL: STOCK DETAIL -->
   <div class="modal-backdrop" id="stockDetailModal">
-    <div class="modal" style="max-width:560px;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
-        <h3 id="stockDetailTitle" style="margin:0;">종목 상세</h3>
-        <button class="icon-btn" data-close="stockDetailModal">✕</button>
-      </div>
+    <div class="modal" style="max-width:560px;padding:18px 18px 20px;">
       <div id="stockDetailBody"></div>
     </div>
   </div>
@@ -1137,51 +1133,52 @@
       const pnl = calcPnl(s, m);
 
       const metricsHtml = m ? `
-        <div class="metrics-grid">
-          <div class="m-cell"><div class="m-lbl">전일종가</div><div class="m-val">${esc(m.prevClose)}원</div></div>
-          <div class="m-cell"><div class="m-lbl">시가총액</div><div class="m-val">${esc(m.marketCap)}</div></div>
-          <div class="m-cell"><div class="m-lbl">PER / 12M Fwd</div><div class="m-val">${esc(m.per)} / ${esc(m.cnsPer)}</div></div>
-          <div class="m-cell"><div class="m-lbl">PBR / ROE</div><div class="m-val">${esc(m.pbr)} / ${esc(m.roe)}</div></div>
-          <div class="m-cell"><div class="m-lbl">영업이익률</div><div class="m-val">${esc(m.opm)}</div></div>
-          <div class="m-cell"><div class="m-lbl">매출성장률(YoY)</div><div class="m-val">${esc(m.revGrowth)}</div></div>
-          <div class="m-cell"><div class="m-lbl">EV/EBITDA</div><div class="m-val">${esc(m.evEbitda || '-')}</div></div>
-          <div class="m-cell"><div class="m-lbl">배당성향</div><div class="m-val">${esc(m.payout)}</div></div>
-          <div class="m-cell"><div class="m-lbl">외국인소진율</div><div class="m-val">${esc(m.foreignRate)}</div></div>
+        <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px;">
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">전일종가</div><div class="m-val">${esc(m.prevClose)}원</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">시가총액</div><div class="m-val">${esc(m.marketCap)}</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">PER / 12M Fwd</div><div class="m-val">${esc(m.per)} / ${esc(m.cnsPer)}</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">PBR / ROE</div><div class="m-val">${esc(m.pbr)} / ${esc(m.roe)}</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm)} · ${esc(m.revGrowth)}</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">EV/EBITDA · 배당성향</div><div class="m-val">${esc(m.evEbitda || '-')} · ${esc(m.payout)}</div></div>
+          <div class="m-cell" style="grid-column:span 2;background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);display:flex;justify-content:space-between;align-items:center;"><span class="m-lbl" style="margin:0;">외국인소진율</span><span class="m-val">${esc(m.foreignRate)}</span></div>
         </div>
-        <div class="supply-strip">
-          <div class="m-cell"><div class="sup-lbl">개인 수급</div><div class="sup-val ${supplyClass(sup.individual)}">${esc(sup.individual || '-')}</div></div>
-          <div class="m-cell"><div class="sup-lbl">외국인 수급</div><div class="sup-val ${supplyClass(sup.foreigner)}">${esc(sup.foreigner || '-')}</div></div>
-          <div class="m-cell"><div class="sup-lbl">기관 수급</div><div class="sup-val ${supplyClass(sup.organ)}">${esc(sup.organ || '-')}</div></div>
-        </div>` : `<div class="metrics-grid"><div class="m-cell" style="grid-column:span 3;text-align:center;color:var(--ink-muted);padding:6px 0;">실시간 시세·재무·수급 조회 중...</div></div>`;
+        <div class="supply-strip" style="margin-top:8px;gap:8px;">
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:9px 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="sup-lbl">개인 수급</div><div class="sup-val ${supplyClass(sup.individual)}">${esc(sup.individual || '-')}</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:9px 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="sup-lbl">외국인 수급</div><div class="sup-val ${supplyClass(sup.foreigner)}">${esc(sup.foreigner || '-')}</div></div>
+          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:9px 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="sup-lbl">기관 수급</div><div class="sup-val ${supplyClass(sup.organ)}">${esc(sup.organ || '-')}</div></div>
+        </div>` : `<div class="metrics-grid"><div class="m-cell" style="grid-column:span 3;text-align:center;color:var(--ink-muted);padding:12px 0;">실시간 시세·재무·수급 조회 중...</div></div>`;
 
       return `
-        <article class="card" style="border:none;box-shadow:none;padding:2px 0;background:transparent;">
-          <div class="card-head" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}" style="cursor:pointer;">
-            <div>
-              <div class="stock-name">${esc(s.name)}</div>
-              <div class="stock-meta">
+        <article class="card" style="border:none;box-shadow:none;padding:0;background:transparent;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+            <div style="min-width:0;flex:1;cursor:pointer;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">
+              <div class="stock-name" style="font-size:19px;">${esc(s.name)}</div>
+              <div class="stock-meta" style="margin-top:5px;">
                 <span class="ticker-code">${esc(s.ticker)}</span>
                 <span class="sector-tag">📁 ${esc(s.folder || '기본')}</span>
                 <span class="sector-tag">${esc(s.sector || '기타')}</span>
                 ${m && m.market ? `<span class="ticker-code">${esc(m.market)}</span>` : ''}
               </div>
             </div>
-            <div class="price-block">
-              <div class="price-now ${dc}">${esc(priceStr)}</div>
-              ${loading ? '' : `<div class="price-chg ${dc}">${esc(chgStr)}</div>`}
+            <div style="display:flex;align-items:flex-start;gap:10px;flex-shrink:0;">
+              <div class="price-block" style="text-align:right;">
+                <div class="price-now ${dc}" style="font-size:19px;">${esc(priceStr)}</div>
+                ${loading ? '' : `<div class="price-chg ${dc}">${esc(chgStr)}</div>`}
+              </div>
+              <button class="icon-btn" data-close-detail="1" style="margin-top:-2px;">✕</button>
             </div>
           </div>
-          ${pnl ? `<div style="margin:6px 0 8px;display:flex;gap:8px;align-items:center;font-size:12.5px;"><span>진입가 <strong>${pnl.entry.toLocaleString()}원</strong></span><span class="pnl-pill ${pnl.cls}">손익 ${esc(pnl.text)}</span></div>` : ''}
+          ${pnl ? `<div style="margin:10px 0 4px;display:flex;gap:8px;align-items:center;font-size:12.5px;"><span>진입가 <strong>${pnl.entry.toLocaleString()}원</strong></span><span class="pnl-pill ${pnl.cls}">손익 ${esc(pnl.text)}</span></div>` : ''}
           ${metricsHtml}
-          <div class="status-row">
+          <div class="status-row" style="margin-top:12px;">
             <button class="status-badge ${STATUS_CLASS[s.status] || 'st-watch'}" data-cycle="${esc(s.ticker)}">${esc(s.status || '관찰중')}</button>
             <span class="target-line">${s.target ? '목표가: ' + esc(s.target) : ''}</span>
           </div>
-          ${s.thesis ? `<div class="thesis-box">${esc(s.thesis)}</div>` : ''}
-          <div class="card-foot">
+          ${s.thesis ? `<div class="thesis-box" style="margin-top:8px;">${esc(s.thesis)}</div>` : ''}
+          <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);">
             <div class="mini-actions">
-              <button class="link-btn accent" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
-              <button class="link-btn accent" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
+              <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
+              <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
             </div>
             <div class="mini-actions">
               <button class="link-btn" data-edit-stock="${esc(s.ticker)}">수정</button>
@@ -1196,9 +1193,9 @@
       const s = mergedStocks().find(x => x.ticker === ticker);
       if (!s) return;
       state.detailTicker = ticker;
-      document.getElementById('stockDetailTitle').textContent = `${s.name} (${s.ticker})`;
       const body = document.getElementById('stockDetailBody');
       body.innerHTML = buildStockDetailCard(s);
+      body.querySelectorAll('[data-close-detail]').forEach(b => b.onclick = () => document.getElementById('stockDetailModal').classList.remove('open'));
       body.querySelectorAll('[data-cycle]').forEach(b => {
         b.onclick = () => {
           const cur = mergedStocks().find(x => x.ticker === b.dataset.cycle);
