@@ -423,7 +423,7 @@
     .modal-backdrop.open .modal {
       animation: modalSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
     }
-    .ticker-wrap {
+    .macro-ticker-bar {
       overflow: hidden;
       width: 100%;
       margin: 0 0 12px;
@@ -436,7 +436,7 @@
       -webkit-backdrop-filter: blur(26px) saturate(180%);
       position: relative;
     }
-    .ticker-wrap:hover .ticker-track {
+    .macro-ticker-bar:hover .ticker-track {
       animation-play-state: paused;
     }
     .ticker-track {
@@ -570,7 +570,7 @@
       </div>
     </header>
 
-    <div class="ticker-wrap" id="tickerWrap" aria-label="실시간 주요 지수·환율·원자재">
+    <div class="macro-ticker-bar" id="tickerWrap" aria-label="실시간 주요 지수·환율·원자재">
       <div class="ticker-track" id="tickerTrack">
         <div class="ticker-item"><span class="ticker-lbl">실시간 지수·환율·원자재 불러오는 중...</span></div>
       </div>
@@ -1531,13 +1531,13 @@
                 <div class="price-chg ${dc}">${sign}${esc(m.comparePrice || '0')} (${esc(m.fluctuation || '0.00')}%)</div>
               </div>
             </div>
-            <div class="metrics-grid">
-              <div class="m-cell"><div class="m-lbl">최대주주 지분율</div><div class="m-val" style="color:${stakeLow ? 'var(--accent)' : 'inherit'};">${esc(stakeStr)}${stakeLow ? ' (≤40%)' : ''}</div></div>
-              <div class="m-cell"><div class="m-lbl">PBR / PER</div><div class="m-val">${esc(m.pbr || '-')} / ${esc(m.per || '-')}</div></div>
-              <div class="m-cell"><div class="m-lbl">배당성향 / 수익률</div><div class="m-val">${esc(m.payout || '-')} / ${esc(m.dividendYield || '-')}</div></div>
-              <div class="m-cell"><div class="m-lbl">부채비율</div><div class="m-val">${esc(m.debtRatio || '-')}</div></div>
-              <div class="m-cell"><div class="m-lbl">당좌비율 / 유보율</div><div class="m-val">${esc(m.quickRatio || '-')} / ${esc(m.reserveRatio || '-')}</div></div>
-              <div class="m-cell"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm || '-')} / ${esc(m.revGrowth || '-')}</div></div>
+            <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;">
+              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">최대주주 지분율</div><div class="m-val" style="color:${stakeLow ? 'var(--accent)' : 'inherit'};">${esc(stakeStr)}${stakeLow ? ' (≤40%)' : ''}</div></div>
+              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">PBR / PER</div><div class="m-val">${esc(m.pbr || '-')} / ${esc(m.per || '-')}</div></div>
+              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">배당성향 / 수익률</div><div class="m-val">${esc(m.payout || '-')} / ${esc(m.dividendYield || '-')}</div></div>
+              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">부채비율</div><div class="m-val">${esc(m.debtRatio || '-')}</div></div>
+              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">당좌비율 / 유보율</div><div class="m-val">${esc(m.quickRatio || '-')} / ${esc(m.reserveRatio || '-')}</div></div>
+              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm || '-')} / ${esc(m.revGrowth || '-')}</div></div>
             </div>
             <div class="thesis-box">${esc(it.catalyst || '')}</div>
             <div class="card-foot">
