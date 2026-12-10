@@ -128,7 +128,7 @@
     @media (prefers-color-scheme: dark) { .prompt-pill { color: #062110; } }
 
     .tabs {
-      display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 5px;
+      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
       background: var(--surface-2);
       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--line-outer);
@@ -588,6 +588,14 @@
       box-shadow: none;
       font-weight: 700;
     }
+    .tab-btn {
+      padding: 6px 4px;
+      font-size: 11.5px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      text-align: center;
+    }
     .tab-btn.active, .chip.active {
       background: #0284c7;
       color: #fff;
@@ -649,6 +657,7 @@
       <button class="tab-btn" data-tab="reports">📑 리포트</button>
       <button class="tab-btn" data-tab="bio">🧬 바이오</button>
       <button class="tab-btn" data-tab="shareholder">🏛️ 주주환원</button>
+      <button class="tab-btn" data-tab="high52">🔥 52주 신고가</button>
     </nav>
 
     <!-- 1. WATCHLIST -->
@@ -687,6 +696,16 @@
         <button class="btn-ghost" id="btnRefreshSh">↻ 스크리닝 갱신</button>
       </div>
       <div class="cards-grid" id="shList"></div>
+    </section>
+
+    <!-- 2-2. HIGH 52 WEEK -->
+    <section id="tab-high52" class="hidden">
+      <div class="chips-row" id="high52Chips"></div>
+      <div class="toolbar">
+        <input class="search-input" id="searchHigh52" type="search" placeholder="52주 신고가 종목·섹터·이슈 검색..." />
+        <button class="btn-ghost" id="btnRefreshHigh52">↻ 신고가 갱신</button>
+      </div>
+      <div class="cards-grid" id="high52List"></div>
     </section>
 
     <!-- 3. MACRO -->
@@ -1010,6 +1029,10 @@
       repChannel: 'ALL',
       bioFilter: '전체',
       shFilter: '전체 후보',
+      high52Filter: '전체',
+      high52Items: [],
+      high52Loading: false,
+      high52Loaded: false,
       editingStockId: null,
       editingNoteId: null,
       editingBioId: null,
@@ -1947,6 +1970,132 @@
       el.querySelectorAll('[data-sh-chart]').forEach(b => b.onclick = () => openChartModal(b.dataset.shChart, b.dataset.shCname));
     }
 
+    const HIGH52_FILTERS = ['전체', '외국인·기관', '코스피', '코스닥'];
+    function initHigh52Chips() {
+      const box = document.getElementById('high52Chips');
+      if (!box) return;
+      box.innerHTML = HIGH52_FILTERS.map(f =>
+        `<button class="chip ${state.high52Filter === f ? 'active' : ''}" data-h52="${esc(f)}">${esc(f)}</button>`
+      ).join('');
+      box.querySelectorAll('.chip').forEach(b => {
+        b.onclick = () => { state.high52Filter = b.dataset.h52; initHigh52Chips(); renderHigh52(); };
+      });
+    }
+
+    async function loadHigh52(force = false) {
+      if (state.high52Loading || (state.high52Loaded && !force)) return;
+      state.high52Loading = true;
+      renderHigh52();
+      try {
+        const res = await fetch('api/high52' + (force ? '?force=1' : ''));
+        if (res.ok) {
+          const data = await res.json();
+          state.high52Items = data.items || [];
+          state.high52Loaded = true;
+        }
+      } catch {}
+      state.high52Loading = false;
+      renderHigh52();
+    }
+
+    function fmtRetCell(label, v) {
+      if (v === null || v === undefined || Number.isNaN(Number(v))) {
+        return `<div style="text-align:center;"><div style="font-size:10.5px;color:var(--ink-muted);">${label}</div><div style="font-size:12px;font-weight:700;color:var(--ink-muted);">-</div></div>`;
+      }
+      const n = Number(v);
+      const cls = n > 0 ? 'bull' : (n < 0 ? 'bear' : '');
+      return `<div style="text-align:center;"><div style="font-size:10.5px;color:var(--ink-muted);">${label}</div><div class="${cls}" style="font-size:12px;font-weight:700;">${n > 0 ? '+' : ''}${n.toFixed(1)}%</div></div>`;
+    }
+
+    function fmtSup(v) {
+      const n = Number(v || 0);
+      const cls = n > 0 ? 'bull' : (n < 0 ? 'bear' : '');
+      const s = Math.abs(n) >= 10000 ? (n / 10000).toFixed(1) + '만' : n.toLocaleString();
+      return `<span class="${cls}" style="font-weight:700;">${n > 0 ? '+' : ''}${s}</span>`;
+    }
+
+    function renderHigh52() {
+      const el = document.getElementById('high52List');
+      if (!el) return;
+      if (state.high52Loading && !state.high52Items.length) {
+        el.innerHTML = `<div class="empty">52주 신고가 종목과 기간별 수익률·수급·이슈를 불러오는 중...</div>`;
+        return;
+      }
+      const q = (document.getElementById('searchHigh52')?.value || '').trim().toLowerCase();
+      const items = (state.high52Items || []).filter(it => {
+        if (state.high52Filter === '외국인·기관' && !String(it.supplyTag || '').includes('외국인') && !String(it.supplyTag || '').includes('기관')) return false;
+        if (state.high52Filter === '코스피' && it.market !== '코스피') return false;
+        if (state.high52Filter === '코스닥' && it.market !== '코스닥') return false;
+        if (q) {
+          const hay = `${it.name} ${it.ticker} ${it.sector} ${it.supplyTag} ${(it.issues || []).join(' ')}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      });
+      if (!items.length) {
+        el.innerHTML = `<div class="empty">조건에 맞는 52주 신고가 종목이 없어요.</div>`;
+        return;
+      }
+      el.innerHTML = items.map(it => {
+        const dc = dirClass(it.direction);
+        const arrow = it.direction === 'RISING' ? '▲ ' : (it.direction === 'FALLING' ? '▼ ' : '');
+        const r = it.returns || {};
+        const sup = it.supply5d || {};
+        const issHtml = (it.issues && it.issues.length)
+          ? `<div style="margin-top:8px;padding-top:8px;border-top:1px solid rgba(148,163,184,0.16);display:flex;flex-direction:column;gap:3px;">
+               <div style="font-size:11px;font-weight:700;color:var(--ink-muted);">📌 신고가 배경 이슈</div>
+               ${it.issues.map(t => `<div style="font-size:12px;color:var(--ink);line-height:1.4;">• ${esc(t)}</div>`).join('')}
+             </div>`
+          : '';
+        return `
+          <article class="card" style="cursor:pointer;" data-h52-ticker="${esc(it.ticker)}" data-h52-name="${esc(it.name)}" data-h52-sector="${esc(it.sector)}">
+            <div class="card-top">
+              <div>
+                <div class="stock-name">${esc(it.name)}</div>
+                <div class="stock-meta" style="margin-top:4px;">
+                  <span class="ticker-code">${esc(it.ticker)} · ${esc(it.market)}</span>
+                  <span class="sector-tag">${esc(it.sector || '기타')}</span>
+                  <span class="sector-tag" style="background:rgba(254,226,226,0.65);color:#b91c1c;border-color:rgba(239,68,68,0.2);">${esc(it.supplyTag)}</span>
+                </div>
+              </div>
+              <div class="price-block">
+                <div class="price-now ${dc}">${esc(it.price)}원</div>
+                <div class="price-chg ${dc}">${arrow}${esc(it.change)} (${esc(it.ratio)}%)</div>
+              </div>
+            </div>
+            <div style="display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;margin-top:10px;padding:7px 8px;border-radius:10px;background:rgba(255,255,255,0.52);border:1px solid rgba(148,163,184,0.16);">
+              ${fmtRetCell('1일', r.d1)}
+              ${fmtRetCell('1주', r.w1)}
+              ${fmtRetCell('1개월', r.m1)}
+              ${fmtRetCell('3개월', r.m3)}
+              ${fmtRetCell('1년', r.y1)}
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px;font-size:11.5px;color:var(--ink-muted);">
+              <span>5일 수급</span>
+              <span>개인 ${fmtSup(sup.retail)} · 외인 ${fmtSup(sup.foreign)} · 기관 ${fmtSup(sup.inst)}</span>
+            </div>
+            ${issHtml}
+          </article>
+        `;
+      }).join('');
+      el.querySelectorAll('[data-h52-ticker]').forEach(card => {
+        card.onclick = async () => {
+          const tk = card.dataset.h52Ticker;
+          const nm = card.dataset.h52Name;
+          const sec = card.dataset.h52Sector;
+          state.previewStocks[tk] = { id: 'pre_' + tk, name: nm, ticker: tk, sector: sec || '기타', folder: '미등록', status: '관찰중', isPreset: true };
+          state.detailTab = 'info';
+          openStockDetail(tk);
+          const qr = await fetch('api/quotes?codes=' + encodeURIComponent(tk));
+          if (qr.ok) {
+            const qd = await qr.json();
+            Object.assign(state.quotes, qd.quotes || {});
+            if (state.detailTicker === tk) openStockDetail(tk);
+          }
+        };
+      });
+    }
+
     function initBioChips() {
       const box = document.getElementById('bioChips');
       box.innerHTML = BIO_FILTERS.map(f =>
@@ -2090,10 +2239,12 @@
       document.getElementById('tab-watchlist').classList.toggle('hidden', tabName !== 'watchlist');
       document.getElementById('tab-bio').classList.toggle('hidden', tabName !== 'bio');
       document.getElementById('tab-shareholder').classList.toggle('hidden', tabName !== 'shareholder');
+      document.getElementById('tab-high52').classList.toggle('hidden', tabName !== 'high52');
       document.getElementById('tab-macro').classList.toggle('hidden', tabName !== 'macro');
       document.getElementById('tab-reports').classList.toggle('hidden', tabName !== 'reports');
       document.getElementById('tab-notes').classList.toggle('hidden', tabName !== 'notes');
       if (tabName === 'shareholder' && !state.shLoaded) loadShareholder();
+      if (tabName === 'high52' && !state.high52Loaded) loadHigh52();
     }
 
     function openStockModal(ticker = null) {
@@ -2634,6 +2785,8 @@
     document.getElementById('searchBio').oninput = renderBio;
     document.getElementById('searchSh').oninput = renderShareholder;
     document.getElementById('btnRefreshSh').onclick = () => loadShareholder(true);
+    document.getElementById('searchHigh52').oninput = renderHigh52;
+    document.getElementById('btnRefreshHigh52').onclick = () => loadHigh52(true);
     document.getElementById('searchNote').oninput = renderNotes;
 
     async function loadLive() {
@@ -3062,6 +3215,7 @@
       initSectorControls();
       initBioChips();
       initShChips();
+      initHigh52Chips();
       switchTab(state.tab);
       renderStocks();
       renderBio();

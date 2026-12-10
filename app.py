@@ -246,6 +246,156 @@ SHAREHOLDER_CANDIDATES: list[dict] = [
 
 _STOCK_CACHE: dict[str, tuple[float, dict]] = {}
 _STAKE_CACHE: dict[str, tuple[float, float | None]] = {}
+_HIGH52_CACHE: dict = {"ts": 0.0, "items": []}
+
+
+def _fetch_one_high52(s: dict) -> dict:
+    code = str(s.get("itemCode") or "").strip()
+    name = str(s.get("stockName") or "").strip()
+    market = "코스피" if str(s.get("sosok") or "0") == "0" else "코스닥"
+    price_str = str(s.get("closePrice") or "-")
+    px = _to_float(price_str)
+    chg = str(s.get("compareToPreviousClosePrice") or "0")
+    ratio = str(s.get("fluctuationsRatio") or "0.00")
+    direction = (s.get("compareToPreviousPrice") or {}).get("name") or "UNCHANGED"
+
+    sector = "기타"
+    supply_5d = {"retail": 0, "foreign": 0, "inst": 0}
+    supply_tag = "수급 확인중"
+    returns = {"d1": _to_float(ratio), "w1": None, "m1": None, "m3": None, "y1": None}
+    issues: list[str] = []
+
+    def _get_integ():
+        nonlocal sector, supply_5d, supply_tag
+        try:
+            d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/integration")
+            sec = d.get("industryCodeName") or ""
+            if not sec:
+                for info in (d.get("totalInfos") or []):
+                    if info.get("code") == "sectorName":
+                        sec = info.get("value") or ""
+                        break
+            if sec:
+                sector = str(sec).strip()
+            deals = (d.get("dealTrendInfos") or [])[:5]
+            if deals:
+                r5 = sum(_to_int(x.get("personalPureBuyQuant")) for x in deals)
+                f5 = sum(_to_int(x.get("foreignerPureBuyQuant")) for x in deals)
+                i5 = sum(_to_int(x.get("organPureBuyQuant")) for x in deals)
+                supply_5d = {"retail": r5, "foreign": f5, "inst": i5}
+                if f5 > 0 and i5 > 0:
+                    supply_tag = "외국인·기관 쌍끌이"
+                elif f5 > 0 and f5 >= i5:
+                    supply_tag = "외국인 주도"
+                elif i5 > 0:
+                    supply_tag = "기관 주도"
+                elif r5 > 0:
+                    supply_tag = "개인 순매수"
+                else:
+                    supply_tag = "혼조세"
+        except Exception:
+            pass
+
+    def _get_returns():
+        try:
+            candles = _fetch_naver_chart(code, "day", 265)
+            if not candles or not px:
+                return
+            closes = [c["close"] for c in candles if c.get("close")]
+            n = len(closes)
+            def _pct(back: int):
+                if n > back and closes[-1 - back] > 0:
+                    return round((px - closes[-1 - back]) / closes[-1 - back] * 100.0, 2)
+                return None
+            returns["w1"] = _pct(5)
+            returns["m1"] = _pct(20)
+            returns["m3"] = _pct(60)
+            returns["y1"] = _pct(min(240, n - 1)) if n > 120 else None
+        except Exception:
+            pass
+
+    def _get_news():
+        try:
+            raw = _get_json(f"https://m.stock.naver.com/api/news/stock/{code}?page=1&pageSize=10")
+            items_n = raw if isinstance(raw, list) else (raw.get("items") or [])
+            seen_t = set()
+            for grp in items_n:
+                sub = grp.get("items") if isinstance(grp, dict) and "items" in grp else [grp]
+                for it in sub:
+                    t = html.unescape(str(it.get("titleFull") or it.get("title") or "")).strip()
+                    b = html.unescape(str(it.get("body") or ""))
+                    if not t or t in seen_t:
+                        continue
+                    if name and (name in t or name in b):
+                        seen_t.add(t)
+                        issues.append(t)
+                        if len(issues) >= 2:
+                            return
+        except Exception:
+            pass
+
+    with ThreadPoolExecutor(max_workers=3) as ex:
+        f1 = ex.submit(_get_integ)
+        f2 = ex.submit(_get_returns)
+        f3 = ex.submit(_get_news)
+        f1.result()
+        f2.result()
+        f3.result()
+
+    return {
+        "ticker": code,
+        "name": name,
+        "market": market,
+        "sector": sector,
+        "price": price_str,
+        "change": chg,
+        "ratio": ratio,
+        "direction": direction,
+        "returns": returns,
+        "supply5d": supply_5d,
+        "supplyTag": supply_tag,
+        "issues": issues,
+    }
+
+
+@app.get("/api/high52")
+def api_high52():
+    force = request.args.get("force") == "1"
+    now = time.time()
+    if not force and _HIGH52_CACHE["items"] and (now - _HIGH52_CACHE["ts"]) < 300:
+        return jsonify({"items": _HIGH52_CACHE["items"], "cached": True})
+    raw_stocks = []
+    seen_codes = set()
+    urls = [
+        "https://m.stock.naver.com/api/stocks/high52week/KOSPI?page=1&pageSize=50",
+        "https://m.stock.naver.com/api/stocks/high52week/KOSPI?page=2&pageSize=50",
+        "https://m.stock.naver.com/api/stocks/high52week/KOSPI?page=3&pageSize=50",
+        "https://m.stock.naver.com/api/stocks/high52week/KOSDAQ?page=1&pageSize=50",
+        "https://m.stock.naver.com/api/stocks/high52week/KOSDAQ?page=2&pageSize=50",
+    ]
+    def _fetch_list(u: str):
+        try:
+            return (_get_json(u).get("stocks") or [])
+        except Exception:
+            return []
+    with ThreadPoolExecutor(max_workers=5) as ex:
+        for lst in ex.map(_fetch_list, urls):
+            for s in lst:
+                if s.get("stockEndType") != "stock":
+                    continue
+                nm = str(s.get("stockName") or "")
+                cd = str(s.get("itemCode") or "")
+                if not cd or cd in seen_codes or "스팩" in nm or "클래스" in nm:
+                    continue
+                seen_codes.add(cd)
+                raw_stocks.append(s)
+    raw_stocks = raw_stocks[:24]
+    with ThreadPoolExecutor(max_workers=8) as ex:
+        items = list(ex.map(_fetch_one_high52, raw_stocks))
+    items.sort(key=lambda x: _to_float(x.get("ratio")) or -999, reverse=True)
+    _HIGH52_CACHE["ts"] = now
+    _HIGH52_CACHE["items"] = items
+    return jsonify({"items": items, "cached": False})
 _CACHE_TTL = 60.0
 _STAKE_TTL = 1800.0
 
