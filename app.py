@@ -271,17 +271,19 @@ def _fetch_one_high52(s: dict) -> dict:
             d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/integration")
             sec = d.get("industryCodeName") or ""
             if not sec:
-                for info in (d.get("totalInfos") or []):
-                    if info.get("code") == "sectorName":
-                        sec = info.get("value") or ""
-                        break
+                ici = d.get("industryCompareInfo") or []
+                if isinstance(ici, list) and ici and isinstance(ici[0], dict):
+                    sec = ici[0].get("industryName") or ici[0].get("sectorName") or ""
+            if not sec:
+                b_d = _get_json(f"https://m.stock.naver.com/api/stock/{code}/basic")
+                sec = b_d.get("industryCodeName") or ((b_d.get("stockExchangeType") or {}).get("nameKor")) or ""
             if sec:
                 sector = str(sec).strip()
             deals = (d.get("dealTrendInfos") or [])[:5]
             if deals:
-                r5 = sum(_to_int(x.get("personalPureBuyQuant")) for x in deals)
-                f5 = sum(_to_int(x.get("foreignerPureBuyQuant")) for x in deals)
-                i5 = sum(_to_int(x.get("organPureBuyQuant")) for x in deals)
+                r5 = sum(int(_to_float(x.get("individualPureBuyQuant")) or 0) for x in deals)
+                f5 = sum(int(_to_float(x.get("foreignerPureBuyQuant")) or 0) for x in deals)
+                i5 = sum(int(_to_float(x.get("organPureBuyQuant")) or 0) for x in deals)
                 supply_5d = {"retail": r5, "foreign": f5, "inst": i5}
                 if f5 > 0 and i5 > 0:
                     supply_tag = "외국인·기관 쌍끌이"
@@ -298,10 +300,13 @@ def _fetch_one_high52(s: dict) -> dict:
 
     def _get_returns():
         try:
-            candles = _fetch_naver_chart(code, "day", 265)
-            if not candles or not px:
+            now_dt = datetime.now()
+            st = (now_dt - timedelta(days=400)).strftime("%Y%m%d0000")
+            ed = (now_dt + timedelta(days=2)).strftime("%Y%m%d2359")
+            candles = _get_json(f"https://api.stock.naver.com/chart/domestic/item/{code}/day?startDateTime={st}&endDateTime={ed}")
+            if not isinstance(candles, list) or not candles or not px:
                 return
-            closes = [c["close"] for c in candles if c.get("close")]
+            closes = [float(c["closePrice"]) for c in candles if c.get("closePrice") is not None]
             n = len(closes)
             def _pct(back: int):
                 if n > back and closes[-1 - back] > 0:
@@ -316,21 +321,27 @@ def _fetch_one_high52(s: dict) -> dict:
 
     def _get_news():
         try:
+            import html as _html
             raw = _get_json(f"https://m.stock.naver.com/api/news/stock/{code}?page=1&pageSize=10")
             items_n = raw if isinstance(raw, list) else (raw.get("items") or [])
             seen_t = set()
+            fallback = []
             for grp in items_n:
                 sub = grp.get("items") if isinstance(grp, dict) and "items" in grp else [grp]
                 for it in sub:
-                    t = html.unescape(str(it.get("titleFull") or it.get("title") or "")).strip()
-                    b = html.unescape(str(it.get("body") or ""))
+                    t = _html.unescape(str(it.get("titleFull") or it.get("title") or "")).strip()
+                    b = _html.unescape(str(it.get("body") or ""))
                     if not t or t in seen_t:
                         continue
+                    seen_t.add(t)
+                    if len(fallback) < 2:
+                        fallback.append(t)
                     if name and (name in t or name in b):
-                        seen_t.add(t)
                         issues.append(t)
                         if len(issues) >= 2:
                             return
+            if not issues and fallback:
+                issues.extend(fallback)
         except Exception:
             pass
 
