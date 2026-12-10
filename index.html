@@ -1606,7 +1606,7 @@
         const dc = dirClass(m.direction);
         const sign = dirSign(m.direction);
         const prefix = m.unit === '$' ? '$' : '';
-        const suffix = m.unit === '원' ? '원' : '';
+        const suffix = (m.unit === '원' || m.unit === '%') ? m.unit : '';
         const pct = m.ratio ? ` (${esc(m.ratio)}%)` : '';
         return `<div class="ticker-item" style="cursor:pointer;" data-macro-chart="MACRO:${esc(m.key)}" data-macro-label="${esc(m.label)}"><span class="ticker-lbl">${esc(m.label)}</span><span class="ticker-val ${dc}">${prefix}${esc(m.value || '-')}${suffix}</span><span class="ticker-chg ${dc}">${sign}${esc(m.change || '0')}${pct}</span><span class="ticker-sep">|</span></div>`;
       }).join('');
@@ -1626,7 +1626,7 @@
           const dc = dirClass(m.direction);
           const sign = dirSign(m.direction);
           const prefix = m.unit === '$' ? '$' : '';
-          const suffix = m.unit === '원' ? '원' : '';
+          const suffix = (m.unit === '원' || m.unit === '%') ? m.unit : '';
           return `
             <div class="macro-card" style="cursor:pointer;" data-macro-chart="MACRO:${esc(m.key)}" data-macro-label="${esc(m.label)}">
               <div class="macro-lbl">${esc(m.label)} <span style="font-size:10px;opacity:0.65;">📈</span></div>
