@@ -428,10 +428,10 @@
       width: 100%;
       margin: 0 0 12px;
       padding: 8px 0;
-      border-radius: var(--radius-md);
-      background: var(--glass-bg);
-      border: 1px solid var(--glass-border);
-      box-shadow: var(--glass-shadow);
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line-outer);
+      box-shadow: var(--shadow);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       position: relative;
@@ -464,15 +464,15 @@
       color: var(--ink-muted);
       font-weight: 700;
     }
-    .ticker-chg.up { color: var(--up); }
-    .ticker-chg.down { color: var(--down); }
+    .ticker-val.up { color: var(--bull); }
+    .ticker-val.down { color: var(--bear); }
+    .ticker-chg.up { color: var(--bull); }
+    .ticker-chg.down { color: var(--bear); }
     .ticker-chg.flat { color: var(--ink-muted); }
     .ticker-sep {
       color: var(--line-outer);
       margin-left: 8px;
     }
-    .ticker-val.up { color: var(--up); }
-    .ticker-val.down { color: var(--down); }
     .wl-list {
       display: flex;
       flex-direction: column;
@@ -484,10 +484,10 @@
       justify-content: space-between;
       gap: 12px;
       padding: 13px 15px;
-      border-radius: var(--radius-md);
-      background: var(--glass-bg);
-      border: 1px solid var(--glass-border);
-      box-shadow: var(--glass-shadow);
+      border-radius: 16px;
+      background: var(--surface);
+      border: 1px solid var(--line-outer);
+      box-shadow: var(--shadow);
       backdrop-filter: blur(18px);
       -webkit-backdrop-filter: blur(18px);
       cursor: pointer;
@@ -541,14 +541,14 @@
       font-weight: 800;
       background: rgba(14, 165, 233, 0.1);
     }
-    .pnl-pill.up { background: rgba(239, 68, 68, 0.11); color: var(--up); }
-    .pnl-pill.down { background: rgba(37, 99, 235, 0.11); color: var(--down); }
+    .pnl-pill.up { background: var(--bull-soft); color: var(--bull); }
+    .pnl-pill.down { background: var(--bear-soft); color: var(--bear); }
     .pnl-pill.flat { background: rgba(100, 116, 139, 0.12); color: var(--ink-muted); }
     .sort-select {
       padding: 8px 10px;
-      border-radius: var(--radius-sm);
+      border-radius: 12px;
       border: 1px solid var(--line-outer);
-      background: rgba(255,255,255,0.88);
+      background: var(--surface);
       font-family: inherit;
       font-size: 12.5px;
       font-weight: 700;
