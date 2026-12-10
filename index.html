@@ -564,6 +564,7 @@
         <h1 class="brand-title">SRS Dashboard</h1>
       </div>
       <div class="topbar-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+        <button class="btn-ghost" id="btnBoard">🗣️ 자유게시판</button>
         <button class="btn-ghost" id="btnFeedback">💬 건의사항</button>
         <div id="authArea" style="display:flex;align-items:center;gap:6px;"></div>
         <button class="btn-ghost" id="btnRefresh">↻ 새로고침</button>
@@ -663,6 +664,36 @@
       </div>
       <div class="cards-grid" id="noteList"></div>
     </section>
+  </div>
+
+  <!-- MODAL: FREE BOARD -->
+  <div class="modal-backdrop" id="boardModal">
+    <div class="modal" style="max-width:560px;overflow-x:hidden;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">🗣️ 자유게시판</h3>
+        <button class="icon-btn" id="closeBoardModal">✕</button>
+      </div>
+      <div id="boardMainView">
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+          <span style="font-size:11.5px;color:var(--ink-muted);">닉네임 자유 · 글 하루 5개 / 댓글 1분 3개 제한</span>
+          <button class="add-btn" id="btnBoardWriteToggle" style="padding:7px 12px;font-size:12.5px;">✏️ 글쓰기</button>
+        </div>
+        <div id="boardWriteBox" class="hidden" style="padding:12px;border-radius:14px;background:rgba(255,255,255,0.55);margin-bottom:12px;">
+          <div style="display:grid;grid-template-columns:minmax(0,1fr);gap:6px;">
+            <input id="fBoardNick" maxlength="20" placeholder="닉네임 (미입력 시 익명)" style="width:100%;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:13px;" />
+            <input id="fBoardTitle" maxlength="100" placeholder="제목" style="width:100%;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:13px;" />
+            <textarea id="fBoardBody" rows="3" maxlength="2000" placeholder="자유롭게 종목·시황 이야기를 나눠 보세요." style="width:100%;min-width:0;padding:8px 10px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:13px;"></textarea>
+          </div>
+          <div id="boardWriteMsg" style="font-size:12px;margin-top:6px;"></div>
+          <div style="display:flex;justify-content:flex-end;gap:6px;margin-top:8px;">
+            <button class="btn-ghost" id="btnBoardWriteCancel" style="padding:6px 12px;font-size:12.5px;">취소</button>
+            <button class="btn-primary" id="btnBoardSubmit" style="padding:6px 14px;font-size:12.5px;">등록</button>
+          </div>
+        </div>
+        <div id="boardPostList" style="display:flex;flex-direction:column;gap:8px;max-height:56vh;overflow-y:auto;"></div>
+      </div>
+      <div id="boardDetailView" class="hidden"></div>
+    </div>
   </div>
 
   <!-- MODAL: FEEDBACK -->
@@ -2546,6 +2577,187 @@
         });
       } catch {}
     }
+
+    // ---- FREE BOARD ----
+    const BOARD_NICK_KEY = 'srs_board_nick_v1';
+    state.boardPosts = [];
+    state.boardPostId = null;
+
+    async function loadBoardPosts() {
+      const list = document.getElementById('boardPostList');
+      if (!list) return;
+      list.innerHTML = `<div style="text-align:center;color:var(--ink-muted);font-size:12.5px;padding:16px 0;">불러오는 중...</div>`;
+      try {
+        const r = await fetch('api/board/posts');
+        if (r.ok) {
+          const d = await r.json();
+          state.boardPosts = d.items || [];
+        }
+      } catch {}
+      renderBoardList();
+    }
+
+    function renderBoardList() {
+      const list = document.getElementById('boardPostList');
+      if (!list) return;
+      const items = state.boardPosts || [];
+      if (!items.length) {
+        list.innerHTML = `<div style="text-align:center;color:var(--ink-muted);font-size:12.5px;padding:20px 0;">아직 첫 글이 없어요. 첫 글을 남겨 보세요!</div>`;
+        return;
+      }
+      list.innerHTML = items.map(p => `
+        <div style="padding:10px 12px;border-radius:14px;background:rgba(255,255,255,0.55);border:1px solid var(--line-outer);cursor:pointer;" data-open-post="${p.id}">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="font-size:13.5px;">${esc(p.title)}</strong>
+            <span style="font-size:11.5px;color:var(--accent-dark);font-weight:700;flex-shrink:0;">💬 ${p.commentCount}</span>
+          </div>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;display:flex;justify-content:space-between;align-items:center;">
+            <span>${esc(p.nickname)} · ${esc(p.createdAt)}</span>
+            ${p.canDelete ? `<button class="link-btn danger" data-del-post="${p.id}" style="font-size:11px;">삭제</button>` : ''}
+          </div>
+        </div>
+      `).join('');
+      list.querySelectorAll('[data-open-post]').forEach(el => {
+        el.onclick = (e) => {
+          if (e.target.closest('[data-del-post]')) return;
+          openBoardPost(Number(el.dataset.openPost));
+        };
+      });
+      list.querySelectorAll('[data-del-post]').forEach(b => {
+        b.onclick = async (e) => {
+          e.stopPropagation();
+          await fetch('api/board/posts/' + b.dataset.delPost, { method: 'DELETE' });
+          loadBoardPosts();
+        };
+      });
+    }
+
+    async function openBoardPost(pid) {
+      const post = (state.boardPosts || []).find(x => x.id === pid);
+      if (!post) return;
+      state.boardPostId = pid;
+      document.getElementById('boardMainView').classList.add('hidden');
+      const det = document.getElementById('boardDetailView');
+      det.classList.remove('hidden');
+      det.innerHTML = `<div style="text-align:center;color:var(--ink-muted);padding:16px 0;">댓글 불러오는 중...</div>`;
+      let comments = [];
+      try {
+        const r = await fetch(`api/board/posts/${pid}/comments`);
+        if (r.ok) comments = (await r.json()).items || [];
+      } catch {}
+      const savedNick = localStorage.getItem(BOARD_NICK_KEY) || '';
+      det.innerHTML = `
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+          <button class="btn-ghost" id="btnBoardBack" style="padding:5px 10px;font-size:12px;">← 목록</button>
+          ${post.canDelete ? `<button class="link-btn danger" id="btnBoardDelCur" style="font-size:12px;">글 삭제</button>` : ''}
+        </div>
+        <div style="padding:12px;border-radius:14px;background:rgba(255,255,255,0.6);margin-bottom:12px;">
+          <div style="font-size:15px;font-weight:800;">${esc(post.title)}</div>
+          <div style="font-size:11.5px;color:var(--ink-muted);margin:4px 0 8px;">${esc(post.nickname)} · ${esc(post.createdAt)}</div>
+          <div style="font-size:13px;line-height:1.5;white-space:pre-wrap;">${esc(post.body)}</div>
+        </div>
+        <div style="font-size:12.5px;font-weight:800;margin-bottom:6px;">댓글 (${comments.length})</div>
+        <div style="display:flex;flex-direction:column;gap:6px;max-height:200px;overflow-y:auto;margin-bottom:10px;">
+          ${comments.length ? comments.map(c => `
+            <div style="padding:8px 10px;border-radius:10px;background:rgba(255,255,255,0.5);font-size:12.5px;">
+              <div style="display:flex;justify-content:space-between;align-items:center;">
+                <span style="font-size:11.5px;font-weight:700;">${esc(c.nickname)} <span style="color:var(--ink-muted);font-weight:400;">· ${esc(c.createdAt)}</span></span>
+                ${c.canDelete ? `<button class="link-btn danger" data-del-cmt="${c.id}" style="font-size:11px;">삭제</button>` : ''}
+              </div>
+              <div style="margin-top:3px;white-space:pre-wrap;">${esc(c.body)}</div>
+            </div>
+          `).join('') : `<div style="font-size:12px;color:var(--ink-muted);padding:6px 0;">첫 댓글을 남겨 보세요.</div>`}
+        </div>
+        <div style="display:grid;grid-template-columns:110px minmax(0,1fr);gap:6px;margin-bottom:6px;">
+          <input id="fCmtNick" maxlength="20" value="${esc(savedNick)}" placeholder="닉네임" style="width:100%;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+          <input id="fCmtBody" maxlength="500" placeholder="댓글 입력 (1분 최대 3개)" style="width:100%;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span id="cmtMsg" style="font-size:11.5px;color:#dc2626;"></span>
+          <button class="add-btn" id="btnCmtSubmit" style="padding:6px 12px;font-size:12.5px;">댓글 등록</button>
+        </div>
+      `;
+      document.getElementById('btnBoardBack').onclick = () => {
+        det.classList.add('hidden');
+        document.getElementById('boardMainView').classList.remove('hidden');
+        loadBoardPosts();
+      };
+      const delCur = document.getElementById('btnBoardDelCur');
+      if (delCur) {
+        delCur.onclick = async () => {
+          await fetch('api/board/posts/' + pid, { method: 'DELETE' });
+          det.classList.add('hidden');
+          document.getElementById('boardMainView').classList.remove('hidden');
+          loadBoardPosts();
+        };
+      }
+      det.querySelectorAll('[data-del-cmt]').forEach(b => {
+        b.onclick = async () => {
+          await fetch('api/board/comments/' + b.dataset.delCmt, { method: 'DELETE' });
+          openBoardPost(pid);
+        };
+      });
+      document.getElementById('btnCmtSubmit').onclick = async () => {
+        const nick = (document.getElementById('fCmtNick').value || '').trim();
+        const body = (document.getElementById('fCmtBody').value || '').trim();
+        const msg = document.getElementById('cmtMsg');
+        if (!body) { msg.textContent = '댓글 내용을 입력해 주세요.'; return; }
+        if (nick) localStorage.setItem(BOARD_NICK_KEY, nick);
+        const r = await fetch(`api/board/posts/${pid}/comments`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ nickname: nick, body }),
+        });
+        const d = await r.json().catch(() => ({}));
+        if (!r.ok) {
+          msg.textContent = d.error || '등록에 실패했어요.';
+          return;
+        }
+        openBoardPost(pid);
+      };
+    }
+
+    document.getElementById('btnBoard').onclick = () => {
+      document.getElementById('boardDetailView').classList.add('hidden');
+      document.getElementById('boardMainView').classList.remove('hidden');
+      document.getElementById('boardWriteBox').classList.add('hidden');
+      document.getElementById('fBoardNick').value = localStorage.getItem(BOARD_NICK_KEY) || '';
+      document.getElementById('boardModal').classList.add('open');
+      loadBoardPosts();
+    };
+    document.getElementById('closeBoardModal').onclick = () => document.getElementById('boardModal').classList.remove('open');
+    document.getElementById('btnBoardWriteToggle').onclick = () => {
+      document.getElementById('boardWriteBox').classList.toggle('hidden');
+      document.getElementById('boardWriteMsg').textContent = '';
+    };
+    document.getElementById('btnBoardWriteCancel').onclick = () => document.getElementById('boardWriteBox').classList.add('hidden');
+    document.getElementById('btnBoardSubmit').onclick = async () => {
+      const nick = (document.getElementById('fBoardNick').value || '').trim();
+      const title = (document.getElementById('fBoardTitle').value || '').trim();
+      const body = (document.getElementById('fBoardBody').value || '').trim();
+      const msg = document.getElementById('boardWriteMsg');
+      if (!title || !body) {
+        msg.style.color = '#dc2626';
+        msg.textContent = '제목과 본문을 입력해 주세요.';
+        return;
+      }
+      if (nick) localStorage.setItem(BOARD_NICK_KEY, nick);
+      const r = await fetch('api/board/posts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ nickname: nick, title, body }),
+      });
+      const d = await r.json().catch(() => ({}));
+      if (!r.ok) {
+        msg.style.color = '#dc2626';
+        msg.textContent = d.error || '등록에 실패했어요.';
+        return;
+      }
+      document.getElementById('fBoardTitle').value = '';
+      document.getElementById('fBoardBody').value = '';
+      document.getElementById('boardWriteBox').classList.add('hidden');
+      loadBoardPosts();
+    };
 
     document.getElementById('btnFeedback').onclick = () => {
       document.getElementById('fFeedbackText').value = '';
