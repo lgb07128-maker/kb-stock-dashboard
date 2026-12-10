@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-  <title>주식·매크로 보드</title>
+  <title>SRS 대시보드</title>
   <style>
     @font-face {
       font-family: 'NanumBarunGothic';
@@ -25,39 +25,39 @@
     }
 
     :root {
-      --bg: linear-gradient(160deg, #ffffff 0%, #f3fbf6 55%, #eaf7ef 100%);
-      --bg-solid: #f7fcf9;
-      --surface: rgba(255, 255, 255, 0.74);
+      --bg: linear-gradient(160deg, #ffffff 0%, #f2f8fe 55%, #e6f2fc 100%);
+      --bg-solid: #f6faff;
+      --surface: rgba(255, 255, 255, 0.76);
       --surface-solid: #ffffff;
-      --surface-2: rgba(226, 245, 233, 0.65);
-      --ink: #132219;
-      --ink-muted: #5a7062;
+      --surface-2: rgba(219, 238, 253, 0.65);
+      --ink: #0f1f2e;
+      --ink-muted: #536b80;
       --line: rgba(255, 255, 255, 0.88);
-      --line-outer: rgba(22, 163, 74, 0.14);
-      --accent: #16a34a;
-      --accent-soft: rgba(34, 197, 94, 0.14);
+      --line-outer: rgba(14, 165, 233, 0.16);
+      --accent: #0284c7;
+      --accent-soft: rgba(56, 189, 248, 0.16);
       --bull: #dc2626;
       --bull-soft: rgba(220, 38, 38, 0.1);
       --bear: #2563eb;
       --bear-soft: rgba(37, 99, 235, 0.1);
-      --shadow: 0 8px 26px rgba(16, 48, 28, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
+      --shadow: 0 8px 26px rgba(14, 48, 82, 0.06), inset 0 1px 0 rgba(255, 255, 255, 0.92), inset 0 0 0 1px rgba(255, 255, 255, 0.65);
       --radius: 22px;
       --font-main: 'NanumBarunGothic', -apple-system, BlinkMacSystemFont, sans-serif;
     }
 
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: linear-gradient(160deg, #0b1410 0%, #101e17 100%);
-        --bg-solid: #0d1712;
-        --surface: rgba(22, 36, 28, 0.68);
-        --surface-solid: #16241c;
-        --surface-2: rgba(34, 58, 44, 0.55);
-        --ink: #ecf7f0;
-        --ink-muted: #96b4a2;
+        --bg: linear-gradient(160deg, #0b1219 0%, #101d29 100%);
+        --bg-solid: #0d161f;
+        --surface: rgba(20, 34, 48, 0.70);
+        --surface-solid: #152432;
+        --surface-2: rgba(30, 52, 74, 0.56);
+        --ink: #eaf4fc;
+        --ink-muted: #8fb0cc;
         --line: rgba(255, 255, 255, 0.14);
-        --line-outer: rgba(74, 222, 128, 0.16);
-        --accent: #4ade80;
-        --accent-soft: rgba(74, 222, 128, 0.16);
+        --line-outer: rgba(56, 189, 248, 0.18);
+        --accent: #38bdf8;
+        --accent-soft: rgba(56, 189, 248, 0.18);
         --bull: #f87171;
         --bull-soft: rgba(248, 113, 113, 0.16);
         --bear: #60a5fa;
@@ -388,7 +388,7 @@
     <header class="topbar">
       <div>
         <div class="brand-eyebrow">KRX LIVE · MACRO · NOTES</div>
-        <h1 class="brand-title">주식·매크로 보드</h1>
+        <h1 class="brand-title">SRS 대시보드</h1>
       </div>
       <div class="topbar-actions">
         <button class="btn-ghost" id="btnRefresh">↻ 새로고침</button>
