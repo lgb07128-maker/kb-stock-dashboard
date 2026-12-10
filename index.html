@@ -681,6 +681,30 @@
       </div>
       <div class="macro-grid" id="macroGrid"></div>
 
+      <div class="section-head" style="margin-top:16px;">
+        <div style="display:flex;align-items:center;gap:8px;">
+          <div class="section-title">📊 마켓 히트맵</div>
+          <div style="display:flex;gap:4px;">
+            <button class="chip active" id="btnHeatmapKospi" style="padding:4px 10px;font-size:11.5px;">코스피</button>
+            <button class="chip" id="btnHeatmapKosdaq" style="padding:4px 10px;font-size:11.5px;">코스닥</button>
+          </div>
+        </div>
+        <span class="ticker-code">시총 상위 60</span>
+      </div>
+      <div class="card" style="padding:10px;margin-bottom:14px;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:7px;font-size:11px;color:var(--ink-muted);">
+          <span id="heatmapSubtitle">코스피 시가총액 상위 60 (종목 클릭 시 상세 이동)</span>
+          <div style="display:flex;align-items:center;gap:4px;font-size:10.5px;">
+            <span style="color:#2563eb;font-weight:700;">-5%</span>
+            <div style="width:52px;height:7px;border-radius:4px;background:linear-gradient(90deg, #1d4ed8 0%, #60a5fa 35%, #64748b 50%, #f87171 65%, #b91c1c 100%);"></div>
+            <span style="color:#dc2626;font-weight:700;">+5%</span>
+          </div>
+        </div>
+        <div id="heatmapContainer" style="position:relative;width:100%;height:360px;border-radius:12px;overflow:hidden;background:#f1f5f9;">
+          <div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-muted);font-size:13px;">히트맵 불러오는 중...</div>
+        </div>
+      </div>
+
       <div class="section-head" style="margin-top:14px;">
         <div class="section-title">이번 주 실시간 경제지표 결과</div>
         <span class="ticker-code">실제 · 예상 · 이전</span>
@@ -1760,6 +1784,7 @@
           el.onclick = () => openChartModal(el.dataset.macroChart, el.dataset.macroLabel);
         });
       }
+      if (typeof loadAndRenderHeatmap === 'function') loadAndRenderHeatmap();
       const calEl = document.getElementById('liveCalList');
       const calItems = state.calendar || [];
       if (!calItems.length) {
@@ -2385,6 +2410,7 @@
       document.getElementById('tab-notes').classList.toggle('hidden', tabName !== 'notes');
       if (tabName === 'shareholder' && !state.shLoaded) loadShareholder();
       if (tabName === 'high52' && !state.high52Loaded) loadHigh52();
+      if (tabName === 'macro' && typeof loadAndRenderHeatmap === 'function') requestAnimationFrame(() => loadAndRenderHeatmap());
     }
 
     function openStockModal(ticker = null) {
@@ -3513,6 +3539,135 @@
       renderNotes();
       loadLive();
     }
+    let currentHeatmapMarket = 'KOSPI';
+    const heatmapDataCache = {};
+
+    async function loadAndRenderHeatmap(market = currentHeatmapMarket) {
+      currentHeatmapMarket = market;
+      const container = document.getElementById('heatmapContainer');
+      const subTitle = document.getElementById('heatmapSubtitle');
+      if (!container) return;
+
+      const btnK = document.getElementById('btnHeatmapKospi');
+      const btnQ = document.getElementById('btnHeatmapKosdaq');
+      if (btnK && btnQ) {
+        btnK.classList.toggle('active', market === 'KOSPI');
+        btnQ.classList.toggle('active', market === 'KOSDAQ');
+      }
+      if (subTitle) {
+        subTitle.textContent = `${market === 'KOSPI' ? '코스피' : '코스닥'} 시가총액 상위 60 (종목 클릭 시 상세 이동)`;
+      }
+
+      if (heatmapDataCache[market]) {
+        renderHeatmapView(heatmapDataCache[market], container);
+        return;
+      }
+
+      container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-muted);font-size:13px;">히트맵 불러오는 중...</div>';
+      try {
+        const res = await fetch(`api/market-heatmap?market=${market}`);
+        const data = await res.json();
+        if (data && data.items && data.items.length) {
+          heatmapDataCache[market] = data.items;
+          if (currentHeatmapMarket === market) {
+            renderHeatmapView(data.items, container);
+          }
+        } else {
+          container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-muted);font-size:13px;">히트맵 데이터를 불러오지 못했어요.</div>';
+        }
+      } catch (e) {
+        container.innerHTML = '<div style="display:flex;align-items:center;justify-content:center;height:100%;color:var(--ink-muted);font-size:13px;">히트맵 불러오기 실패</div>';
+      }
+    }
+
+    function treemapPartition(items, x, y, w, h) {
+      if (!items || !items.length) return [];
+      if (items.length === 1) {
+        return [{ ...items[0], x, y, w, h }];
+      }
+      const total = items.reduce((acc, it) => acc + (it.marketValue || 1), 0);
+      if (total <= 0) return [];
+      const half = total / 2;
+      let acc = 0;
+      let splitIdx = 1;
+      for (let i = 0; i < items.length; i++) {
+        acc += (items[i].marketValue || 1);
+        if (acc >= half || i === items.length - 2) {
+          splitIdx = i + 1;
+          break;
+        }
+      }
+      const g1 = items.slice(0, splitIdx);
+      const g2 = items.slice(splitIdx);
+      const v1 = g1.reduce((s, it) => s + (it.marketValue || 1), 0);
+      const res = [];
+      if (w >= h) {
+        const w1 = (w * v1) / total;
+        res.push(...treemapPartition(g1, x, y, w1, h));
+        res.push(...treemapPartition(g2, x + w1, y, w - w1, h));
+      } else {
+        const h1 = (h * v1) / total;
+        res.push(...treemapPartition(g1, x, y, w, h1));
+        res.push(...treemapPartition(g2, x, y + h1, w, h - h1));
+      }
+      return res;
+    }
+
+    function getHeatmapBgColor(ratio) {
+      if (ratio > 5) return '#b91c1c';
+      if (ratio > 3) return '#dc2626';
+      if (ratio > 1.2) return '#ef4444';
+      if (ratio > 0.01) return '#f87171';
+      if (ratio >= -0.01) return '#64748b';
+      if (ratio >= -1.2) return '#60a5fa';
+      if (ratio >= -3) return '#3b82f6';
+      if (ratio >= -5) return '#2563eb';
+      return '#1d4ed8';
+    }
+
+    function renderHeatmapView(items, container) {
+      const rect = container.getBoundingClientRect();
+      const W = Math.max(280, rect.width || container.clientWidth || 360);
+      const H = Math.max(340, rect.height || container.clientHeight || 360);
+      const rects = treemapPartition(items, 0, 0, W, H);
+      let html = '';
+      for (const r of rects) {
+        const bg = getHeatmapBgColor(r.ratio);
+        const sign = r.ratio > 0 ? '+' : '';
+        const ratioStr = sign + r.ratio.toFixed(2) + '%';
+        const isTiny = r.w < 44 || r.h < 30;
+        const isSmall = r.w < 65 || r.h < 46;
+        html += `<div class="hm-node" data-code="${esc(r.code)}" style="position:absolute;left:${r.x.toFixed(1)}px;top:${r.y.toFixed(1)}px;width:${r.w.toFixed(1)}px;height:${r.h.toFixed(1)}px;background:${bg};border:1px solid rgba(255,255,255,0.75);box-sizing:border-box;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:2px;overflow:hidden;cursor:pointer;color:#ffffff;text-shadow:0 1px 2px rgba(0,0,0,0.45);text-align:center;" title="${esc(r.name)} (${esc(r.code)})\n현재가: ${esc(r.price)}원\n등락률: ${ratioStr}">`;
+        if (isTiny) {
+          html += `<div style="font-size:10px;font-weight:800;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%;">${esc(r.name)}</div>`;
+          if (r.h >= 24) html += `<div style="font-size:9.5px;font-weight:700;line-height:1;">${ratioStr}</div>`;
+        } else {
+          html += `<div style="font-size:${isSmall ? '11px' : '12.5px'};font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:96%;">${esc(r.name)}</div>`;
+          html += `<div style="font-size:${isSmall ? '10px' : '11.5px'};font-weight:700;line-height:1.2;margin-top:1px;">${ratioStr}</div>`;
+          if (!isSmall && r.w >= 75 && r.h >= 58 && r.price) {
+            html += `<div style="font-size:10px;opacity:0.9;line-height:1;margin-top:2px;">${esc(r.price)}</div>`;
+          }
+        }
+        html += `</div>`;
+      }
+      container.innerHTML = html;
+      container.querySelectorAll('.hm-node').forEach(el => {
+        el.addEventListener('click', () => {
+          const code = el.getAttribute('data-code');
+          if (code && typeof openRelatedStock === 'function') openRelatedStock(code);
+        });
+      });
+    }
+
+    document.getElementById('btnHeatmapKospi')?.addEventListener('click', () => loadAndRenderHeatmap('KOSPI'));
+    document.getElementById('btnHeatmapKosdaq')?.addEventListener('click', () => loadAndRenderHeatmap('KOSDAQ'));
+    window.addEventListener('resize', () => {
+      if (state.tab === 'macro' && heatmapDataCache[currentHeatmapMarket]) {
+        const container = document.getElementById('heatmapContainer');
+        if (container) renderHeatmapView(heatmapDataCache[currentHeatmapMarket], container);
+      }
+    });
+
     bootWeb();
   </script>
 </body>

@@ -850,6 +850,47 @@ def _fetch_live_calendar() -> list[dict]:
     return out or _CAL_CACHE["data"]
 
 
+_HEATMAP_CACHE = {"KOSPI": {"ts": 0, "items": []}, "KOSDAQ": {"ts": 0, "items": []}}
+
+
+@app.get("/api/market-heatmap")
+def api_market_heatmap():
+    market = (request.args.get("market") or "KOSPI").strip().upper()
+    if market not in ("KOSPI", "KOSDAQ"):
+        market = "KOSPI"
+    now = time.time()
+    cache = _HEATMAP_CACHE.get(market)
+    if cache and cache["items"] and (now - cache["ts"] < 45):
+        return jsonify({"market": market, "items": cache["items"]})
+
+    try:
+        url = f"https://m.stock.naver.com/api/stocks/marketValue/{market}?page=1&pageSize=60"
+        raw = _get_json(url) or {}
+        stocks = raw.get("stocks") or []
+        items = []
+        for s in stocks:
+            code = s.get("itemCode")
+            name = s.get("stockName")
+            mv = _to_float(str(s.get("marketValue") or "").replace(",", "")) or 0
+            ratio = _to_float(str(s.get("fluctuationsRatio") or "").replace(",", "")) or 0
+            price = s.get("closePrice") or ""
+            if code and name and mv > 0:
+                items.append({
+                    "code": code,
+                    "name": name,
+                    "marketValue": mv,
+                    "ratio": ratio,
+                    "price": price
+                })
+        if items:
+            _HEATMAP_CACHE[market] = {"ts": now, "items": items}
+        return jsonify({"market": market, "items": items or (cache["items"] if cache else [])})
+    except Exception as e:
+        if cache and cache["items"]:
+            return jsonify({"market": market, "items": cache["items"]})
+        return jsonify({"market": market, "items": [], "error": str(e)})
+
+
 @app.get("/api/macro")
 def api_macro():
     return jsonify({"macro": fetch_macro_bundle(), "calendar": _fetch_live_calendar()})
