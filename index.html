@@ -748,8 +748,8 @@
 
   <!-- MODAL: STOCK DETAIL -->
   <div class="modal-backdrop" id="stockDetailModal">
-    <div class="modal" style="max-width:560px;padding:22px 22px 24px;background:rgba(244,249,255,0.95);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,0.95);">
-      <div id="stockDetailBody"></div>
+    <div class="modal" style="max-width:560px;padding:22px 20px 24px;overflow-x:hidden;background:rgba(244,249,255,0.95);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,0.95);">
+      <div id="stockDetailBody" style="min-width:0;width:100%;"></div>
     </div>
   </div>
 
@@ -1333,18 +1333,18 @@
                     보유 ${tr.holdQty.toLocaleString()}주 (평균 ${tr.avgBuy ? Math.round(tr.avgBuy).toLocaleString() : 0}원) · 실현 ${Math.round(tr.realized).toLocaleString()}원 · 평가 ${Math.round(tr.unrealized).toLocaleString()}원
                   </div>
                 </div>
-                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
-                  <input id="fTrDate" type="date" value="${todayStr()}" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
-                  <select id="fTrType" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;font-weight:700;">
+                <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:6px;margin-bottom:6px;">
+                  <input id="fTrDate" type="date" value="${todayStr()}" style="width:100%;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <select id="fTrType" style="width:100%;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;font-weight:700;">
                     <option value="buy">매수</option>
                     <option value="sell">매도</option>
                   </select>
-                  <input id="fTrPrice" type="number" min="1" placeholder="단가 (원)" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
-                  <input id="fTrQty" type="number" min="1" placeholder="수량 (주)" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <input id="fTrPrice" type="number" min="1" placeholder="단가 (원)" style="width:100%;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <input id="fTrQty" type="number" min="1" placeholder="수량 (주)" style="width:100%;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
                 </div>
-                <div style="display:flex;gap:6px;margin-bottom:10px;">
-                  <input id="fTrNote" placeholder="메모 (선택)" style="flex:1;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
-                  <button class="add-btn" id="btnAddTrade" style="padding:7px 12px;font-size:12.5px;">+ 기록</button>
+                <div style="display:flex;gap:6px;margin-bottom:10px;min-width:0;">
+                  <input id="fTrNote" placeholder="메모 (선택)" style="flex:1;min-width:0;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <button class="add-btn" id="btnAddTrade" style="padding:7px 12px;font-size:12.5px;flex-shrink:0;">+ 기록</button>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;">
                   ${rows.length ? rows.map(t => `
