@@ -1781,16 +1781,45 @@
         renderReports();
       };
     });
-    renderReports();
-    initSectorControls();
-    initBioChips();
-    initShChips();
-    switchTab(state.tab);
-    renderStocks();
-    renderBio();
-    renderMacro();
-    renderNotes();
-    loadLive();
+    async function bootWeb() {
+      try {
+        const sr = await fetch('seed_state.json?v=' + Date.now());
+        if (sr.ok) {
+          const seed = await sr.json();
+          const hasWl = Object.keys(localStorage).some(k => k.startsWith('wl:'));
+          for (const [k, v] of Object.entries(seed)) {
+            if (k.startsWith('wl:')) {
+              if (!hasWl) localStorage.setItem(k, v);
+            } else if (k.startsWith('bio:') || k.startsWith('ev:') || k.startsWith('rep:') || k.startsWith('note:')) {
+              localStorage.setItem(k, v);
+            }
+          }
+        }
+      } catch {}
+      if (!window.initialData) {
+        try {
+          const lr = await fetch('api/load');
+          if (lr.ok) {
+            const d = await lr.json();
+            if (d.universe) state.universe = d.universe;
+            if (d.macro) state.macro = d.macro;
+            if (d.calendar) state.calendar = d.calendar;
+            if (d.quotes) state.quotes = d.quotes;
+          }
+        } catch {}
+      }
+      initSectorControls();
+      initBioChips();
+      initShChips();
+      switchTab(state.tab);
+      renderStocks();
+      renderBio();
+      renderMacro();
+      renderReports();
+      renderNotes();
+      loadLive();
+    }
+    bootWeb();
   </script>
 </body>
 </html>
