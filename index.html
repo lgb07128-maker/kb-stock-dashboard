@@ -128,7 +128,7 @@
     @media (prefers-color-scheme: dark) { .prompt-pill { color: #062110; } }
 
     .tabs {
-      display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 5px;
+      display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 5px;
       background: var(--surface-2);
       backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
       border: 1px solid var(--line-outer);
@@ -650,15 +650,8 @@
       </div>
     </div>
 
-    <nav class="tabs" role="tablist">
-      <button class="tab-btn active" data-tab="watchlist">📈 관심종목</button>
-      <button class="tab-btn" data-tab="macro">🌐 글로벌 매크로</button>
-      <button class="tab-btn" data-tab="notes">📝 시황 정리</button>
-      <button class="tab-btn" data-tab="reports">📑 리포트</button>
-      <button class="tab-btn" data-tab="bio">🧬 바이오</button>
-      <button class="tab-btn" data-tab="shareholder">🏛️ 주주환원</button>
-      <button class="tab-btn" data-tab="high52">🔥 52주 신고가</button>
-    </nav>
+    <nav class="tabs" role="tablist" id="tabsBar"></nav>
+    <div id="tabDrawer" class="hidden" style="margin:-10px 0 14px;padding:10px;border-radius:16px;background:var(--surface-2);backdrop-filter:blur(18px);-webkit-backdrop-filter:blur(18px);border:1px solid var(--line-outer);box-shadow:var(--shadow);"></div>
 
     <!-- 1. WATCHLIST -->
     <section id="tab-watchlist">
@@ -2232,10 +2225,118 @@
       document.getElementById('bioModal').classList.add('open');
     }
 
+    const TAB_ORDER_KEY = 'board_tab_order_v1';
+    const DEFAULT_TABS = [
+      { id: 'watchlist', label: '📈 관심종목' },
+      { id: 'macro', label: '🌐 글로벌 매크로' },
+      { id: 'notes', label: '📝 시황 정리' },
+      { id: 'reports', label: '📑 리포트' },
+      { id: 'bio', label: '🧬 바이오' },
+      { id: 'shareholder', label: '🏛️ 주주환원' },
+      { id: 'high52', label: '🔥 52주 신고가' },
+    ];
+    function getTabOrder() {
+      try {
+        const saved = JSON.parse(localStorage.getItem(TAB_ORDER_KEY) || 'null');
+        if (Array.isArray(saved) && saved.length) {
+          const ids = new Set(DEFAULT_TABS.map(t => t.id));
+          const valid = saved.filter(id => ids.has(id));
+          DEFAULT_TABS.forEach(t => { if (!valid.includes(t.id)) valid.push(t.id); });
+          return valid;
+        }
+      } catch {}
+      return DEFAULT_TABS.map(t => t.id);
+    }
+    let tabOrder = getTabOrder();
+    let drawerOpen = false;
+    let editingTabs = false;
+
+    function renderTabNav() {
+      const bar = document.getElementById('tabsBar');
+      const drawer = document.getElementById('tabDrawer');
+      if (!bar || !drawer) return;
+      const byId = Object.fromEntries(DEFAULT_TABS.map(t => [t.id, t]));
+      const top3 = tabOrder.slice(0, 3).map(id => byId[id]).filter(Boolean);
+      const rest = tabOrder.slice(3).map(id => byId[id]).filter(Boolean);
+      const activeInRest = rest.some(t => t.id === state.tab);
+      const activeTabObj = byId[state.tab];
+
+      bar.innerHTML = top3.map(t =>
+        `<button class="tab-btn ${state.tab === t.id ? 'active' : ''}" data-tab="${t.id}">${t.label}</button>`
+      ).join('') + `<button class="tab-btn ${activeInRest || drawerOpen ? 'active' : ''}" id="btnToggleDrawer" style="padding:6px 10px;">${activeInRest ? esc(activeTabObj.label) + ' ▾' : (drawerOpen ? '접기 ▴' : '더보기 ▾')}</button>`;
+
+      bar.querySelectorAll('[data-tab]').forEach(b => {
+        b.onclick = () => { drawerOpen = false; editingTabs = false; switchTab(b.dataset.tab); };
+      });
+      document.getElementById('btnToggleDrawer').onclick = () => {
+        drawerOpen = !drawerOpen;
+        if (!drawerOpen) editingTabs = false;
+        renderTabNav();
+      };
+
+      drawer.classList.toggle('hidden', !drawerOpen);
+      if (!drawerOpen) return;
+
+      if (!editingTabs) {
+        drawer.innerHTML = `
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;">
+            ${rest.map(t => `<button class="tab-btn ${state.tab === t.id ? 'active' : ''}" data-tab="${t.id}" style="padding:8px 10px;font-size:12.5px;">${t.label}</button>`).join('')}
+          </div>
+          <div style="display:flex;justify-content:flex-end;margin-top:8px;">
+            <button class="link-btn" id="btnEditTabOrder" style="font-size:11.5px;color:var(--ink-muted);">⚙️ 탭 순서 편집</button>
+          </div>
+        `;
+        drawer.querySelectorAll('[data-tab]').forEach(b => {
+          b.onclick = () => { drawerOpen = false; switchTab(b.dataset.tab); };
+        });
+        document.getElementById('btnEditTabOrder').onclick = () => { editingTabs = true; renderTabNav(); };
+      } else {
+        drawer.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
+            <span style="font-size:12px;font-weight:700;color:var(--ink);">상단 3개 탭 · 전체 순서 편집</span>
+            <div style="display:flex;gap:6px;">
+              <button class="link-btn" id="btnResetTabOrder" style="font-size:11.5px;color:var(--ink-muted);">초기화</button>
+              <button class="btn-primary" id="btnDoneTabOrder" style="padding:4px 10px;font-size:11.5px;border-radius:999px;">완료</button>
+            </div>
+          </div>
+          <div style="display:flex;flex-direction:column;gap:5px;">
+            ${tabOrder.map((id, idx) => {
+              const t = byId[id];
+              return `<div style="display:flex;align-items:center;justify-content:space-between;padding:6px 10px;border-radius:10px;background:rgba(255,255,255,0.65);border:1px solid rgba(148,163,184,0.18);">
+                <span style="font-size:12.5px;font-weight:700;">${idx < 3 ? '<span style="color:#0284c7;font-size:10.5px;margin-right:4px;">TOP</span>' : ''}${t.label}</span>
+                <div style="display:flex;gap:4px;">
+                  <button class="btn-ghost" data-mv-up="${idx}" ${idx === 0 ? 'disabled style="opacity:0.35;padding:3px 8px;font-size:11px;"' : 'style="padding:3px 8px;font-size:11px;"'}>↑</button>
+                  <button class="btn-ghost" data-mv-dn="${idx}" ${idx === tabOrder.length - 1 ? 'disabled style="opacity:0.35;padding:3px 8px;font-size:11px;"' : 'style="padding:3px 8px;font-size:11px;"'}>↓</button>
+                </div>
+              </div>`;
+            }).join('')}
+          </div>
+        `;
+        drawer.querySelectorAll('[data-mv-up]').forEach(b => {
+          b.onclick = () => {
+            const i = Number(b.dataset.mvUp);
+            if (i > 0) { [tabOrder[i - 1], tabOrder[i]] = [tabOrder[i], tabOrder[i - 1]]; localStorage.setItem(TAB_ORDER_KEY, JSON.stringify(tabOrder)); renderTabNav(); }
+          };
+        });
+        drawer.querySelectorAll('[data-mv-dn]').forEach(b => {
+          b.onclick = () => {
+            const i = Number(b.dataset.mvDn);
+            if (i < tabOrder.length - 1) { [tabOrder[i + 1], tabOrder[i]] = [tabOrder[i], tabOrder[i + 1]]; localStorage.setItem(TAB_ORDER_KEY, JSON.stringify(tabOrder)); renderTabNav(); }
+          };
+        });
+        document.getElementById('btnResetTabOrder').onclick = () => {
+          tabOrder = DEFAULT_TABS.map(t => t.id);
+          localStorage.setItem(TAB_ORDER_KEY, JSON.stringify(tabOrder));
+          renderTabNav();
+        };
+        document.getElementById('btnDoneTabOrder').onclick = () => { editingTabs = false; renderTabNav(); };
+      }
+    }
+
     function switchTab(tabName) {
       state.tab = tabName;
       sessionStorage.setItem(TAB_KEY, tabName);
-      document.querySelectorAll('.tab-btn').forEach(b => b.classList.toggle('active', b.dataset.tab === tabName));
+      renderTabNav();
       document.getElementById('tab-watchlist').classList.toggle('hidden', tabName !== 'watchlist');
       document.getElementById('tab-bio').classList.toggle('hidden', tabName !== 'bio');
       document.getElementById('tab-shareholder').classList.toggle('hidden', tabName !== 'shareholder');
@@ -2754,7 +2855,6 @@
       const btn = e.target.closest('[data-rel-stock]');
       if (btn) openRelatedStock(btn.dataset.relStock);
     });
-    document.querySelectorAll('.tab-btn').forEach(b => b.onclick = () => switchTab(b.dataset.tab));
     document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => document.getElementById(b.dataset.close).classList.remove('open'));
     document.querySelectorAll('.modal-backdrop').forEach(m => m.onclick = e => { if (e.target === m) m.classList.remove('open'); });
     document.getElementById('btnOpenStockModal').onclick = () => openStockModal();
