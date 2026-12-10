@@ -860,6 +860,9 @@
   <div class="modal-backdrop" id="stockDetailModal">
     <div class="modal" style="max-width:560px;padding:22px 20px 24px;overflow-x:hidden;background:rgba(244,249,255,0.95);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,0.95);">
       <div id="stockDetailBody" style="min-width:0;width:100%;"></div>
+      <div style="margin-top:10px;display:flex;justify-content:flex-start;">
+        <a id="staticDartLink" class="btn-ghost" style="padding:7px 12px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap;" href="https://dart.fss.or.kr/dsab007/main.do" target="_blank" rel="noopener">📄 DART 사업보고서</a>
+      </div>
     </div>
   </div>
 
@@ -1424,7 +1427,6 @@
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-fin="${esc(s.ticker)}">📊 실적</button>
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
-                <a class="btn-ghost" style="padding:7px 12px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;white-space:nowrap;" href="https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=${encodeURIComponent(s.ticker)}&publicType=A001" target="_blank" rel="noopener">📄 DART</a>
               </div>
               <div class="mini-actions">
                 <button class="link-btn" data-edit-stock="${esc(s.ticker)}">수정</button>
@@ -1533,6 +1535,10 @@
       const s = mergedStocks().find(x => x.ticker === ticker) || state.previewStocks[ticker];
       if (!s) return;
       state.detailTicker = ticker;
+      const dLink = document.getElementById('staticDartLink');
+      if (dLink) {
+        dLink.href = 'https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=' + encodeURIComponent(s.ticker) + '&publicType=A001';
+      }
       const body = document.getElementById('stockDetailBody');
       body.innerHTML = buildStockDetailCard(s);
       body.querySelectorAll('[data-close-detail]').forEach(b => b.onclick = () => document.getElementById('stockDetailModal').classList.remove('open'));
