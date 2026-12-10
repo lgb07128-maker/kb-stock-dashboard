@@ -899,7 +899,7 @@ def _agg_candles(daily: list[dict], period: str) -> list[dict]:
 
 def _fetch_macro_chart(mkey: str, period: str) -> list[dict]:
     now_dt = datetime.now()
-    days_back = {"day": 420, "week": 1600, "month": 4500}[period]
+    days_back = {"day": 1825, "week": 3650, "month": 7300}[period]
     start_str = (now_dt - timedelta(days=days_back)).strftime("%Y%m%d0000")
     end_str = (now_dt + timedelta(days=2)).strftime("%Y%m%d2359")
 
@@ -917,13 +917,13 @@ def _fetch_macro_chart(mkey: str, period: str) -> list[dict]:
                 "volume": int(c.get("accumulatedTradingVolume") or 0),
             }
             for c in (raw or []) if c.get("closePrice") is not None
-        ][-220:]
+        ][-1200:]
 
     world_map = {"sp500": ".INX", "nasdaq": ".IXIC", "sox": ".SOX"}
     if mkey in world_map:
         wcode = world_map[mkey]
         rows = []
-        pages = 4 if period == "day" else 8
+        pages = 12 if period == "day" else 18
         for p in range(1, pages + 1):
             try:
                 part = _get_json(f"https://api.stock.naver.com/index/{wcode}/price?page={p}&pageSize=60")
@@ -1099,7 +1099,7 @@ def api_chart():
             return jsonify({"code": code, "period": period, "candles": [], "error": str(e)})
 
     now_dt = datetime.now()
-    days_back = {"day": 420, "week": 1600, "month": 4500}[period]
+    days_back = {"day": 1825, "week": 3650, "month": 7300}[period]
     start_str = (now_dt - timedelta(days=days_back)).strftime("%Y%m%d0000")
     end_str = (now_dt + timedelta(days=2)).strftime("%Y%m%d2359")
     try:
@@ -1117,7 +1117,7 @@ def api_chart():
             for c in (raw or [])
             if c.get("closePrice") is not None
         ]
-        return jsonify({"code": code, "period": period, "candles": candles[-220:]})
+        return jsonify({"code": code, "period": period, "candles": candles[-1200:]})
     except Exception as e:
         return jsonify({"code": code, "period": period, "candles": [], "error": str(e)})
 
