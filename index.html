@@ -2735,6 +2735,8 @@
 
       box.addEventListener('touchstart', e => {
         if (!activeChart.candles.length) return;
+        e.preventDefault();
+        e.stopPropagation();
         if (e.touches.length === 2) {
           gesture = {
             mode: 'pinch',
@@ -2749,10 +2751,12 @@
             moved: false
           };
         }
-      }, { passive: true });
+      }, { passive: false });
 
       box.addEventListener('touchmove', e => {
         if (!gesture || !activeChart.candles.length) return;
+        e.preventDefault();
+        e.stopPropagation();
         if (e.touches.length === 2 && gesture.mode === 'pinch') {
           e.preventDefault();
           const d = touchDist(e.touches[0], e.touches[1]);
