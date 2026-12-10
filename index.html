@@ -1315,11 +1315,12 @@
                 ${m && m.market ? `<span class="ticker-code">${esc(m.market)}</span>` : ''}
               </div>
             </div>
-            <div style="display:flex;align-items:flex-start;gap:10px;flex-shrink:0;">
+            <div style="display:flex;align-items:flex-start;gap:8px;flex-shrink:0;">
               <div class="price-block" style="text-align:right;">
                 <div class="price-now ${dc}" style="font-size:19px;">${esc(priceStr)}</div>
                 ${loading ? '' : `<div class="price-chg ${dc}">${esc(chgStr)}</div>`}
               </div>
+              ${String(s.id || '').startsWith('pre_') ? `<button class="add-btn" id="btnQuickAddWl" style="padding:5px 10px;font-size:11.5px;margin-top:2px;">+ 관심종목</button>` : ''}
               <button class="icon-btn" data-close-detail="1" style="margin-top:-2px;">✕</button>
             </div>
           </div>
@@ -1523,6 +1524,29 @@
           openStockDetail(ticker);
         };
       });
+      const qa = document.getElementById('btnQuickAddWl');
+      if (qa) {
+        qa.onclick = () => {
+          const item = {
+            id: uid('stk'),
+            name: s.name,
+            ticker: s.ticker,
+            folder: (state.folder && state.folder !== '전체') ? state.folder : '기본',
+            sector: s.sector || '기타',
+            status: '관찰중',
+            entryPrice: '',
+            target: '',
+            thesis: '',
+            trades: [],
+            updated: todayStr(),
+          };
+          localStorage.setItem(PREFIX_STOCK + item.id, JSON.stringify(item));
+          syncStockToServer(item);
+          delete state.previewStocks[s.ticker];
+          renderStocks();
+          openStockDetail(s.ticker);
+        };
+      }
       document.getElementById('stockDetailModal').classList.add('open');
     }
 
