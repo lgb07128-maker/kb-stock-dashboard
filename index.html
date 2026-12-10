@@ -515,8 +515,8 @@
           </select>
         </div>
         <div>
-          <label>목표가 / 한줄 메모</label>
-          <input id="fStockTarget" placeholder="예: 24만원 · 비중확대" />
+          <label>목표가</label>
+          <input id="fStockTarget" placeholder="예: 240,000원" />
         </div>
       </div>
       <div class="field">
@@ -809,7 +809,7 @@
             <div class="m-cell"><div class="m-lbl">PBR / ROE</div><div class="m-val">${esc(m.pbr)} / ${esc(m.roe)}</div></div>
             <div class="m-cell"><div class="m-lbl">영업이익률</div><div class="m-val">${esc(m.opm)}</div></div>
             <div class="m-cell"><div class="m-lbl">매출성장률(YoY)</div><div class="m-val">${esc(m.revGrowth)}</div></div>
-            <div class="m-cell"><div class="m-lbl">배당수익률</div><div class="m-val">${esc(m.dividendYield)}</div></div>
+            <div class="m-cell"><div class="m-lbl">EV/EBITDA</div><div class="m-val">${esc(m.evEbitda || '-')}</div></div>
             <div class="m-cell"><div class="m-lbl">배당성향</div><div class="m-val">${esc(m.payout)}</div></div>
             <div class="m-cell"><div class="m-lbl">외국인소진율</div><div class="m-val">${esc(m.foreignRate)}</div></div>
           </div>
