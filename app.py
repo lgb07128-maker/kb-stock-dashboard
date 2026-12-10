@@ -426,17 +426,45 @@ def fetch_macro_bundle() -> list[dict]:
         except Exception:
             items.append({"key": key, "label": label, "value": "-", "change": "0", "ratio": "0.00", "direction": "UNCHANGED", "unit": unit})
 
+    def _add_yahoo(key: str, label: str, sym: str, unit: str = ""):
+        try:
+            u = f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?interval=1d&range=5d"
+            d = _get_json(u)
+            meta = ((d.get("chart") or {}).get("result") or [{}])[0].get("meta") or {}
+            px = _to_float(meta.get("regularMarketPrice"))
+            prev = _to_float(meta.get("chartPreviousClose"))
+            if px is None:
+                raise ValueError("no price")
+            diff = (px - prev) if (prev is not None) else 0.0
+            ratio = (diff / prev * 100.0) if (prev and prev != 0) else 0.0
+            direction = "RISING" if diff > 0 else ("FALLING" if diff < 0 else "UNCHANGED")
+            val_str = f"{px:,.3f}" if unit == "%" else f"{px:,.2f}"
+            chg_str = f"{abs(diff):,.3f}" if unit == "%" else f"{abs(diff):,.2f}"
+            items.append({
+                "key": key,
+                "label": label,
+                "value": val_str,
+                "change": chg_str,
+                "ratio": f"{ratio:.2f}",
+                "direction": direction,
+                "unit": unit,
+            })
+        except Exception:
+            items.append({"key": key, "label": label, "value": "-", "change": "0", "ratio": "0.00", "direction": "UNCHANGED", "unit": unit})
+
     tasks = [
         ("kospi", "코스피", "https://m.stock.naver.com/api/index/KOSPI/basic", "", _add_index),
         ("kosdaq", "코스닥", "https://m.stock.naver.com/api/index/KOSDAQ/basic", "", _add_index),
         ("sp500", "S&P 500", "https://api.stock.naver.com/index/.INX/basic", "", _add_index),
         ("nasdaq", "나스닥", "https://api.stock.naver.com/index/.IXIC/basic", "", _add_index),
         ("sox", "필라델피아 반도체", "https://api.stock.naver.com/index/.SOX/basic", "", _add_index),
+        ("us10y", "미국 10년물 국채", "^TNX", "%", _add_yahoo),
         ("usdkrw", "원/달러 환율", "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=exchange&reutersCode=FX_USDKRW", "원", _add_mkt),
         ("wti", "WTI 유가", "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=energy&reutersCode=CLcv1", "$", _add_mkt),
         ("gold", "국제 금", "https://m.stock.naver.com/front-api/marketIndex/productDetail?category=metals&reutersCode=GCcv1", "$", _add_mkt),
+        ("btc", "비트코인", "BTC-USD", "$", _add_yahoo),
     ]
-    with ThreadPoolExecutor(max_workers=8) as ex:
+    with ThreadPoolExecutor(max_workers=10) as ex:
         for t in tasks:
             ex.submit(t[4], t[0], t[1], t[2], t[3])
     order = {t[0]: idx for idx, t in enumerate(tasks)}
@@ -725,6 +753,28 @@ def _fetch_macro_chart(mkey: str, period: str) -> list[dict]:
             lo = _to_float(r.get("lowPrice")) or min(op, cl)
             daily.append({"date": dt_s, "open": op, "high": hi, "low": lo, "close": cl, "volume": 0})
         return _agg_candles(daily, period)
+
+    yahoo_map = {"us10y": "^TNX", "btc": "BTC-USD"}
+    if mkey in yahoo_map:
+        sym = yahoo_map[mkey]
+        iv, rng = {"day": ("1d", "1y"), "week": ("1wk", "5y"), "month": ("1mo", "10y")}[period]
+        d = _get_json(f"https://query1.finance.yahoo.com/v8/finance/chart/{urllib.parse.quote(sym)}?interval={iv}&range={rng}")
+        res = ((d.get("chart") or {}).get("result") or [{}])[0]
+        ts = res.get("timestamp") or []
+        q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+        opens, highs, lows, closes, vols = q.get("open") or [], q.get("high") or [], q.get("low") or [], q.get("close") or [], q.get("volume") or []
+        out = []
+        for i, t in enumerate(ts):
+            cl = closes[i] if i < len(closes) else None
+            if cl is None:
+                continue
+            dt_s = datetime.fromtimestamp(t, timezone(timedelta(hours=9))).strftime("%Y%m%d")
+            op = opens[i] if i < len(opens) and opens[i] is not None else cl
+            hi = highs[i] if i < len(highs) and highs[i] is not None else max(op, cl)
+            lo = lows[i] if i < len(lows) and lows[i] is not None else min(op, cl)
+            vo = vols[i] if i < len(vols) and vols[i] is not None else 0
+            out.append({"date": dt_s, "open": round(float(op), 4), "high": round(float(hi), 4), "low": round(float(lo), 4), "close": round(float(cl), 4), "volume": int(vo or 0)})
+        return out[-220:]
 
     mkt_map = {
         "usdkrw": ("exchange", "FX_USDKRW"),
