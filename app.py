@@ -322,6 +322,15 @@ def fetch_stock_bundle(code: str) -> dict:
             ],
         }
 
+        ev_ebitda = "-"
+        try:
+            wr_html = _get_text(f"https://navercomp.wisereport.co.kr/v2/company/c1010001.aspx?cmp_cd={code}")
+            m_ev = re.search(r"EV/EBITDA\s*</t[dh]>\s*<td[^>]*>\s*([0-9.,-]+)", wr_html, re.I)
+            if m_ev and m_ev.group(1).strip() not in ("", "-", "N/A"):
+                ev_ebitda = f"{m_ev.group(1).strip()}배"
+        except Exception:
+            pass
+
         out = {
             "ok": True,
             "code": code,
@@ -338,6 +347,7 @@ def fetch_stock_bundle(code: str) -> dict:
             "cnsPer": infos.get("cnsPer") or "-",
             "pbr": infos.get("pbr") or (f"{pbr_fin}배" if pbr_fin else "-"),
             "dividendYield": infos.get("dividendYieldRatio") or "-",
+            "evEbitda": ev_ebitda,
             "foreignRate": infos.get("foreignRate") or "-",
             "roe": f"{roe}%" if roe not in (None, "-", "N/A") else "-",
             "opm": f"{opm}%" if opm not in (None, "-", "N/A") else "-",
