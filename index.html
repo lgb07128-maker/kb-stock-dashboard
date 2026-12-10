@@ -52,27 +52,7 @@
       --shadow: 0 10px 30px rgba(14, 52, 92, 0.08), inset 0 1.5px 0 rgba(255, 255, 255, 0.94), inset 0 -1px 0 rgba(255, 255, 255, 0.38);
       --radius: 26px;
       --font-main: 'NanumBarunGothic', -apple-system, BlinkMacSystemFont, sans-serif;
-    }
-
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: linear-gradient(160deg, #0b1219 0%, #101d29 100%);
-        --bg-solid: #0d161f;
-        --surface: rgba(20, 34, 48, 0.70);
-        --surface-solid: #152432;
-        --surface-2: rgba(30, 52, 74, 0.56);
-        --ink: #eaf4fc;
-        --ink-muted: #8fb0cc;
-        --line: rgba(255, 255, 255, 0.14);
-        --line-outer: rgba(56, 189, 248, 0.18);
-        --accent: #38bdf8;
-        --accent-soft: rgba(56, 189, 248, 0.18);
-        --bull: #f87171;
-        --bull-soft: rgba(248, 113, 113, 0.16);
-        --bear: #60a5fa;
-        --bear-soft: rgba(96, 165, 250, 0.16);
-        --shadow: 0 10px 28px rgba(0, 0, 0, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-      }
+      color-scheme: light;
     }
 
     * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; font-family: var(--font-main); }
@@ -125,7 +105,6 @@
       font-size: 12.5px; font-weight: 700; text-decoration: none; white-space: nowrap;
       box-shadow: 0 4px 14px rgba(22, 163, 74, 0.25);
     }
-    @media (prefers-color-scheme: dark) { .prompt-pill { color: #062110; } }
 
     .tabs {
       display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)) auto; gap: 5px;
@@ -154,7 +133,6 @@
       white-space: nowrap; cursor: pointer; flex-shrink: 0;
     }
     .chip.active { background: var(--accent); color: #ffffff; border-color: var(--accent); }
-    @media (prefers-color-scheme: dark) { .chip.active { color: #062110; } }
 
     .toolbar { display: flex; gap: 8px; margin-bottom: 12px; }
     .search-input {
@@ -168,7 +146,6 @@
       font-size: 13.5px; font-weight: 700; cursor: pointer; white-space: nowrap; flex-shrink: 0;
       box-shadow: 0 4px 12px rgba(22, 163, 74, 0.22);
     }
-    @media (prefers-color-scheme: dark) { .add-btn { color: #062110; } }
 
     .cards-grid { display: grid; grid-template-columns: 1fr; gap: 12px; }
     @media (min-width: 740px) { .cards-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
@@ -216,9 +193,6 @@
       background: rgba(255, 255, 255, 0.52); border: 1px solid var(--line-outer);
       border-radius: 12px; padding: 7px 9px; margin: 6px 0 8px;
       font-variant-numeric: tabular-nums;
-    }
-    @media (prefers-color-scheme: dark) {
-      .supply-strip { background: rgba(16, 30, 23, 0.55); }
     }
     .sup-lbl { font-size: 10.5px; color: var(--ink-muted); font-weight: 700; }
     .sup-val { font-size: 12px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -318,9 +292,6 @@
       box-shadow: 0 20px 50px rgba(10, 30, 18, 0.22);
       max-height: 88vh; overflow-y: auto;
     }
-    @media (prefers-color-scheme: dark) {
-      .modal { background: rgba(20, 34, 26, 0.94); border-color: rgba(255,255,255,0.16); }
-    }
     .modal h3 { margin: 0 0 12px; font-size: 17px; font-weight: 800; }
     .field { margin-bottom: 10px; }
     .field label { display: block; font-size: 12px; font-weight: 700; color: var(--ink-muted); margin-bottom: 4px; }
@@ -356,7 +327,6 @@
       flex: 1.5; padding: 11px; border-radius: 14px; border: 0; background: var(--accent);
       color: #ffffff; font-weight: 700; cursor: pointer;
     }
-    @media (prefers-color-scheme: dark) { .btn-pri { color: #062110; } }
 
     .chart-tabs {
       display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px;
@@ -875,24 +845,15 @@
         <button class="chart-tab" data-period="week">주봉</button>
         <button class="chart-tab" data-period="month">월봉</button>
       </div>
-      <div class="chart-controls">
-        <div style="display:flex;gap:4px;">
-          <button class="btn-ghost" id="btnChartZoomIn">+ 확대</button>
-          <button class="btn-ghost" id="btnChartZoomOut">- 축소</button>
-        </div>
-        <div style="display:flex;gap:4px;">
-          <button class="btn-ghost" id="btnChartLeft">◀ 이전</button>
-          <button class="btn-ghost" id="btnChartRight">다음 ▶</button>
-          <button class="btn-ghost" id="btnChartReset">최근</button>
-        </div>
-      </div>
-      <div class="chart-controls" style="margin-bottom:6px;">
+      <div class="chart-controls" style="margin-bottom:6px;align-items:center;">
         <div style="display:flex;gap:4px;flex-wrap:wrap;">
           <button class="chip active" id="togMA">MA 10·20·60·120</button>
           <button class="chip active" id="togBB">볼린저밴드</button>
           <button class="chip active" id="togRSI">RSI(14)</button>
         </div>
+        <button class="btn-ghost" id="btnChartReset" style="padding:5px 10px;font-size:11.5px;">최근으로</button>
       </div>
+      <div style="font-size:11px;color:var(--ink-muted);margin-bottom:4px;">드래그로 이동 · 핀치/휠로 확대·축소 · 탭으로 수치 확인</div>
       <div class="chart-info" id="chartInfo">불러오는 중...</div>
       <div class="chart-box" id="chartBox"></div>
       <div class="modal-btns">
@@ -2720,6 +2681,8 @@
       }
 
       const box = document.getElementById('chartBox');
+      box.style.touchAction = 'none';
+      box.style.userSelect = 'none';
       box.innerHTML = svg;
       const svgEl = box.querySelector('svg');
       const chG = box.querySelector('#chartCrosshair');
@@ -2742,17 +2705,145 @@
         updateChartInfo(c, rsiAll[startOffset + idx]);
       }
 
-      box.querySelectorAll('[data-cidx]').forEach(r => {
-        r.onclick = () => showCrosshair(Number(r.dataset.cidx));
-      });
-      svgEl.addEventListener('touchmove', e => {
-        if (!e.touches || !e.touches[0]) return;
-        const rect = svgEl.getBoundingClientRect();
-        const x = (e.touches[0].clientX - rect.left) / rect.width * W;
-        const idx = Math.floor((x - padL) / step);
-        if (idx >= 0 && idx < n) showCrosshair(idx);
-      }, { passive: true });
+      activeChart._geom = { W, padL, padR, step, n, showCrosshair };
     }
+
+    (function bindChartGestures() {
+      const box = document.getElementById('chartBox');
+      let gesture = null;
+
+      function idxFromClientX(clientX) {
+        const g = activeChart._geom;
+        const svgEl = box.querySelector('svg');
+        if (!g || !svgEl) return -1;
+        const rect = svgEl.getBoundingClientRect();
+        const x = (clientX - rect.left) / rect.width * g.W;
+        return Math.floor((x - g.padL) / g.step);
+      }
+
+      function pxPerCandle() {
+        const g = activeChart._geom;
+        const svgEl = box.querySelector('svg');
+        if (!g || !svgEl) return 8;
+        const rect = svgEl.getBoundingClientRect();
+        const plotPx = rect.width * ((g.W - g.padL - g.padR) / g.W);
+        return Math.max(2, plotPx / Math.max(1, g.n));
+      }
+
+      function touchDist(t1, t2) {
+        return Math.hypot(t2.clientX - t1.clientX, t2.clientY - t1.clientY);
+      }
+
+      box.addEventListener('touchstart', e => {
+        if (!activeChart.candles.length) return;
+        if (e.touches.length === 2) {
+          gesture = {
+            mode: 'pinch',
+            dist0: touchDist(e.touches[0], e.touches[1]),
+            count0: activeChart.count
+          };
+        } else if (e.touches.length === 1) {
+          gesture = {
+            mode: 'pan',
+            startX: e.touches[0].clientX,
+            startOffset: activeChart.offset,
+            moved: false
+          };
+        }
+      }, { passive: true });
+
+      box.addEventListener('touchmove', e => {
+        if (!gesture || !activeChart.candles.length) return;
+        if (e.touches.length === 2 && gesture.mode === 'pinch') {
+          e.preventDefault();
+          const d = touchDist(e.touches[0], e.touches[1]);
+          if (d > 10 && gesture.dist0 > 10) {
+            const nextCount = Math.max(15, Math.min(activeChart.candles.length, Math.round(gesture.count0 * (gesture.dist0 / d))));
+            if (nextCount !== activeChart.count) {
+              activeChart.count = nextCount;
+              drawActiveChart();
+            }
+          }
+        } else if (e.touches.length === 1 && gesture.mode === 'pan') {
+          const dx = e.touches[0].clientX - gesture.startX;
+          if (Math.abs(dx) > 5) {
+            e.preventDefault();
+            gesture.moved = true;
+            const dCandles = Math.round(dx / pxPerCandle());
+            const maxOff = Math.max(0, activeChart.candles.length - activeChart.count);
+            const nextOff = Math.max(0, Math.min(maxOff, gesture.startOffset + dCandles));
+            if (nextOff !== activeChart.offset) {
+              activeChart.offset = nextOff;
+              drawActiveChart();
+            }
+          }
+        }
+      }, { passive: false });
+
+      box.addEventListener('touchend', e => {
+        if (gesture && gesture.mode === 'pan' && !gesture.moved && e.changedTouches && e.changedTouches[0]) {
+          const idx = idxFromClientX(e.changedTouches[0].clientX);
+          if (activeChart._geom && idx >= 0 && idx < activeChart._geom.n) {
+            activeChart._geom.showCrosshair(idx);
+          }
+        }
+        if (!e.touches || e.touches.length === 0) gesture = null;
+      }, { passive: true });
+
+      box.addEventListener('mousedown', e => {
+        if (!activeChart.candles.length) return;
+        gesture = {
+          mode: 'mouse',
+          startX: e.clientX,
+          startOffset: activeChart.offset,
+          moved: false
+        };
+      });
+
+      window.addEventListener('mousemove', e => {
+        if (!gesture || gesture.mode !== 'mouse') return;
+        const dx = e.clientX - gesture.startX;
+        if (Math.abs(dx) > 4) {
+          gesture.moved = true;
+          const dCandles = Math.round(dx / pxPerCandle());
+          const maxOff = Math.max(0, activeChart.candles.length - activeChart.count);
+          const nextOff = Math.max(0, Math.min(maxOff, gesture.startOffset + dCandles));
+          if (nextOff !== activeChart.offset) {
+            activeChart.offset = nextOff;
+            drawActiveChart();
+          }
+        }
+      });
+
+      window.addEventListener('mouseup', e => {
+        if (!gesture || gesture.mode !== 'mouse') return;
+        if (!gesture.moved) {
+          const idx = idxFromClientX(e.clientX);
+          if (activeChart._geom && idx >= 0 && idx < activeChart._geom.n) {
+            activeChart._geom.showCrosshair(idx);
+          }
+        }
+        gesture = null;
+      });
+
+      box.addEventListener('wheel', e => {
+        if (!activeChart.candles.length) return;
+        e.preventDefault();
+        if (Math.abs(e.deltaY) >= Math.abs(e.deltaX)) {
+          const factor = e.deltaY > 0 ? 1.15 : 0.87;
+          const nextCount = Math.max(15, Math.min(activeChart.candles.length, Math.round(activeChart.count * factor)));
+          if (nextCount !== activeChart.count) {
+            activeChart.count = nextCount;
+            drawActiveChart();
+          }
+        } else {
+          const stepOff = Math.max(1, Math.round(activeChart.count * 0.1));
+          const maxOff = Math.max(0, activeChart.candles.length - activeChart.count);
+          activeChart.offset = Math.max(0, Math.min(maxOff, activeChart.offset + (e.deltaX < 0 ? stepOff : -stepOff)));
+          drawActiveChart();
+        }
+      }, { passive: false });
+    })();
 
     document.getElementById('togMA').onclick = () => {
       activeChart.showMA = !activeChart.showMA;
@@ -2770,22 +2861,6 @@
       drawActiveChart();
     };
 
-    document.getElementById('btnChartZoomIn').onclick = () => {
-      activeChart.count = Math.max(15, Math.round(activeChart.count * 0.7));
-      drawActiveChart();
-    };
-    document.getElementById('btnChartZoomOut').onclick = () => {
-      activeChart.count = Math.min(activeChart.candles.length, Math.round(activeChart.count * 1.4));
-      drawActiveChart();
-    };
-    document.getElementById('btnChartLeft').onclick = () => {
-      activeChart.offset += Math.max(5, Math.round(activeChart.count * 0.3));
-      drawActiveChart();
-    };
-    document.getElementById('btnChartRight').onclick = () => {
-      activeChart.offset = Math.max(0, activeChart.offset - Math.max(5, Math.round(activeChart.count * 0.3)));
-      drawActiveChart();
-    };
     document.getElementById('btnChartReset').onclick = () => {
       activeChart.count = Math.min(45, activeChart.candles.length);
       activeChart.offset = 0;
