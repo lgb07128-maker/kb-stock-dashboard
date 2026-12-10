@@ -635,6 +635,109 @@ def api_search():
         return jsonify({"items": [], "error": str(e)})
 
 
+def _agg_candles(daily: list[dict], period: str) -> list[dict]:
+    if period == "day" or not daily:
+        return daily[-220:]
+    buckets = {}
+    for c in daily:
+        d = c["date"]
+        if period == "month":
+            key = d[:6]
+        else:
+            dt = datetime.strptime(d, "%Y%m%d")
+            iso = dt.isocalendar()
+            key = f"{iso[0]}W{iso[1]:02d}"
+        if key not in buckets:
+            buckets[key] = dict(c)
+        else:
+            b = buckets[key]
+            b["high"] = max(b["high"], c["high"])
+            b["low"] = min(b["low"], c["low"])
+            b["close"] = c["close"]
+            b["date"] = c["date"]
+            b["volume"] += c.get("volume", 0)
+    return list(buckets.values())[-220:]
+
+
+def _fetch_macro_chart(mkey: str, period: str) -> list[dict]:
+    now_dt = datetime.now()
+    days_back = {"day": 420, "week": 1600, "month": 4500}[period]
+    start_str = (now_dt - timedelta(days=days_back)).strftime("%Y%m%d0000")
+    end_str = (now_dt + timedelta(days=2)).strftime("%Y%m%d2359")
+
+    if mkey in ("kospi", "kosdaq"):
+        idx_code = mkey.upper()
+        url = f"https://api.stock.naver.com/chart/domestic/index/{idx_code}/{period}?startDateTime={start_str}&endDateTime={end_str}"
+        raw = _get_json(url)
+        return [
+            {
+                "date": str(c.get("localDate") or ""),
+                "open": float(c.get("openPrice") or c.get("closePrice") or 0),
+                "high": float(c.get("highPrice") or c.get("closePrice") or 0),
+                "low": float(c.get("lowPrice") or c.get("closePrice") or 0),
+                "close": float(c.get("closePrice") or 0),
+                "volume": int(c.get("accumulatedTradingVolume") or 0),
+            }
+            for c in (raw or []) if c.get("closePrice") is not None
+        ][-220:]
+
+    world_map = {"sp500": ".INX", "nasdaq": ".IXIC", "sox": ".SOX"}
+    if mkey in world_map:
+        wcode = world_map[mkey]
+        rows = []
+        pages = 4 if period == "day" else 8
+        for p in range(1, pages + 1):
+            try:
+                part = _get_json(f"https://api.stock.naver.com/index/{wcode}/price?page={p}&pageSize=60")
+                if not part:
+                    break
+                rows.extend(part)
+            except Exception:
+                break
+        daily = []
+        for r in reversed(rows):
+            dt_s = str(r.get("localTradedAt") or "")[:10].replace("-", "")
+            cl = _to_float(r.get("closePrice"))
+            if not dt_s or cl is None:
+                continue
+            op = _to_float(r.get("openPrice")) or cl
+            hi = _to_float(r.get("highPrice")) or max(op, cl)
+            lo = _to_float(r.get("lowPrice")) or min(op, cl)
+            daily.append({"date": dt_s, "open": op, "high": hi, "low": lo, "close": cl, "volume": 0})
+        return _agg_candles(daily, period)
+
+    mkt_map = {
+        "usdkrw": ("exchange", "FX_USDKRW"),
+        "wti": ("energy", "CLcv1"),
+        "gold": ("metals", "GCcv1"),
+    }
+    if mkey in mkt_map:
+        cat, rcode = mkt_map[mkey]
+        rows = []
+        pages = 4 if period == "day" else 8
+        for p in range(1, pages + 1):
+            try:
+                d = _get_json(f"https://m.stock.naver.com/front-api/marketIndex/prices?category={cat}&reutersCode={rcode}&page={p}&pageSize=60")
+                part = d.get("result") or []
+                if not part:
+                    break
+                rows.extend(part)
+            except Exception:
+                break
+        daily = []
+        for r in reversed(rows):
+            dt_s = str(r.get("localTradedAt") or "")[:10].replace("-", "")
+            cl = _to_float(r.get("closePrice"))
+            if not dt_s or cl is None:
+                continue
+            op = _to_float(r.get("openPrice")) or cl
+            hi = _to_float(r.get("highPrice")) or max(op, cl)
+            lo = _to_float(r.get("lowPrice")) or min(op, cl)
+            daily.append({"date": dt_s, "open": op, "high": hi, "low": lo, "close": cl, "volume": 0})
+        return _agg_candles(daily, period)
+    return []
+
+
 @app.get("/api/chart")
 def api_chart():
     code = (request.args.get("code") or "").strip().upper()
@@ -643,6 +746,14 @@ def api_chart():
         period = "day"
     if not code:
         return jsonify({"candles": []})
+
+    if code.startswith("MACRO:"):
+        mkey = code.split(":", 1)[1].lower()
+        try:
+            candles = _fetch_macro_chart(mkey, period)
+            return jsonify({"code": code, "period": period, "candles": candles})
+        except Exception as e:
+            return jsonify({"code": code, "period": period, "candles": [], "error": str(e)})
 
     now_dt = datetime.now()
     days_back = {"day": 420, "week": 1600, "month": 4500}[period]
