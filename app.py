@@ -47,6 +47,26 @@ def _init_db():
                         created_at TIMESTAMPTZ DEFAULT NOW()
                     )
                 """)
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS board_posts (
+                        id SERIAL PRIMARY KEY,
+                        author_key TEXT NOT NULL,
+                        nickname TEXT NOT NULL,
+                        title TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """)
+                cur.execute("""
+                    CREATE TABLE IF NOT EXISTS board_comments (
+                        id SERIAL PRIMARY KEY,
+                        post_id INTEGER NOT NULL REFERENCES board_posts(id) ON DELETE CASCADE,
+                        author_key TEXT NOT NULL,
+                        nickname TEXT NOT NULL,
+                        body TEXT NOT NULL,
+                        created_at TIMESTAMPTZ DEFAULT NOW()
+                    )
+                """)
             conn.commit()
     except Exception:
         pass
@@ -986,6 +1006,188 @@ def api_feedback_delete(fid):
         with _db_conn() as conn:
             with conn.cursor() as cur:
                 cur.execute("DELETE FROM user_feedback WHERE id = %s", (fid,))
+            conn.commit()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+def _board_author_key():
+    u = session.get("user")
+    if u and u.get("sub"):
+        return f"u:{u['sub']}"
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "anon").split(",")[0].strip()
+    return f"ip:{ip}"
+
+
+def _is_board_owner():
+    u = session.get("user")
+    return bool(u and (u.get("email") or "").lower() == "lgb07128@gmail.com")
+
+
+@app.get("/api/board/posts")
+def api_board_posts_get():
+    if not DATABASE_URL:
+        return jsonify({"items": []})
+    ak = _board_author_key()
+    owner = _is_board_owner()
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT p.id, p.author_key, p.nickname, p.title, p.body,
+                           to_char(p.created_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI'),
+                           (SELECT COUNT(*) FROM board_comments c WHERE c.post_id = p.id)
+                    FROM board_posts p
+                    ORDER BY p.id DESC
+                    LIMIT 50
+                """)
+                rows = cur.fetchall()
+        return jsonify({
+            "items": [{
+                "id": r[0],
+                "nickname": r[2],
+                "title": r[3],
+                "body": r[4],
+                "createdAt": r[5],
+                "commentCount": int(r[6] or 0),
+                "canDelete": owner or (r[1] == ak),
+            } for r in rows]
+        })
+    except Exception as e:
+        return jsonify({"items": [], "error": str(e)}), 500
+
+
+@app.post("/api/board/posts")
+def api_board_posts_post():
+    if not DATABASE_URL:
+        return jsonify({"ok": False, "error": "db_not_configured"}), 503
+    data = request.get_json(silent=True) or {}
+    nick = (data.get("nickname") or "").strip()[:20] or "익명"
+    title = (data.get("title") or "").strip()
+    body = (data.get("body") or "").strip()
+    if not title or len(title) > 100 or not body or len(body) > 2000:
+        return jsonify({"ok": False, "error": "제목(1~100자)과 본문(1~2000자)을 입력해 주세요."}), 400
+    ak = _board_author_key()
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM board_posts WHERE author_key = %s AND created_at > NOW() - INTERVAL '24 hours'",
+                    (ak,),
+                )
+                cnt = cur.fetchone()[0]
+                if cnt >= 5:
+                    return jsonify({"ok": False, "error": "도배 방지를 위해 글은 하루 최대 5개까지만 작성할 수 있어요."}), 429
+                cur.execute(
+                    "INSERT INTO board_posts (author_key, nickname, title, body) VALUES (%s, %s, %s, %s) RETURNING id",
+                    (ak, nick, title, body),
+                )
+                pid = cur.fetchone()[0]
+            conn.commit()
+        return jsonify({"ok": True, "id": pid})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.delete("/api/board/posts/<int:pid>")
+def api_board_posts_delete(pid):
+    if not DATABASE_URL:
+        return jsonify({"ok": False}), 503
+    ak = _board_author_key()
+    owner = _is_board_owner()
+    try:
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                if owner:
+                    cur.execute("DELETE FROM board_posts WHERE id = %s", (pid,))
+                else:
+                    cur.execute("DELETE FROM board_posts WHERE id = %s AND author_key = %s", (pid, ak))
+            conn.commit()
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.get("/api/board/posts/<int:pid>/comments")
+def api_board_comments_get(pid):
+    if not DATABASE_URL:
+        return jsonify({"items": []})
+    ak = _board_author_key()
+    owner = _is_board_owner()
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute("""
+                    SELECT id, author_key, nickname, body,
+                           to_char(created_at AT TIME ZONE 'Asia/Seoul', 'MM-DD HH24:MI')
+                    FROM board_comments
+                    WHERE post_id = %s
+                    ORDER BY id ASC
+                    LIMIT 100
+                """, (pid,))
+                rows = cur.fetchall()
+        return jsonify({
+            "items": [{
+                "id": r[0],
+                "nickname": r[2],
+                "body": r[3],
+                "createdAt": r[4],
+                "canDelete": owner or (r[1] == ak),
+            } for r in rows]
+        })
+    except Exception as e:
+        return jsonify({"items": [], "error": str(e)}), 500
+
+
+@app.post("/api/board/posts/<int:pid>/comments")
+def api_board_comments_post(pid):
+    if not DATABASE_URL:
+        return jsonify({"ok": False, "error": "db_not_configured"}), 503
+    data = request.get_json(silent=True) or {}
+    nick = (data.get("nickname") or "").strip()[:20] or "익명"
+    body = (data.get("body") or "").strip()
+    if not body or len(body) > 500:
+        return jsonify({"ok": False, "error": "댓글 내용(1~500자)을 입력해 주세요."}), 400
+    ak = _board_author_key()
+    try:
+        _init_db()
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT COUNT(*) FROM board_comments WHERE author_key = %s AND created_at > NOW() - INTERVAL '1 minute'",
+                    (ak,),
+                )
+                cnt = cur.fetchone()[0]
+                if cnt >= 3:
+                    return jsonify({"ok": False, "error": "도배 방지를 위해 댓글은 1분에 연속 3개까지만 작성할 수 있어요."}), 429
+                cur.execute(
+                    "INSERT INTO board_comments (post_id, author_key, nickname, body) VALUES (%s, %s, %s, %s) RETURNING id",
+                    (pid, ak, nick, body),
+                )
+                cid = cur.fetchone()[0]
+            conn.commit()
+        return jsonify({"ok": True, "id": cid})
+    except Exception as e:
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
+@app.delete("/api/board/comments/<int:cid>")
+def api_board_comments_delete(cid):
+    if not DATABASE_URL:
+        return jsonify({"ok": False}), 503
+    ak = _board_author_key()
+    owner = _is_board_owner()
+    try:
+        with _db_conn() as conn:
+            with conn.cursor() as cur:
+                if owner:
+                    cur.execute("DELETE FROM board_comments WHERE id = %s", (cid,))
+                else:
+                    cur.execute("DELETE FROM board_comments WHERE id = %s AND author_key = %s", (cid, ak))
             conn.commit()
         return jsonify({"ok": True})
     except Exception as e:
