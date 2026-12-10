@@ -1369,24 +1369,24 @@
 
       return `
         <div>
-          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px;">
             <div style="min-width:0;flex:1;cursor:pointer;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">
-              <div class="stock-name" style="font-size:19px;">${esc(s.name)}</div>
-              <div class="stock-meta" style="margin-top:5px;">
-                <span class="ticker-code">${esc(s.ticker)}</span>
-                <span class="sector-tag">📁 ${esc(s.folder || '기본')}</span>
-                <span class="sector-tag">${esc(s.sector || '기타')}</span>
-                ${m && m.market ? `<span class="ticker-code">${esc(m.market)}</span>` : ''}
-              </div>
+              <div class="stock-name" style="font-size:19px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${esc(s.name)}</div>
             </div>
             <div style="display:flex;align-items:flex-start;gap:8px;flex-shrink:0;">
               <div class="price-block" style="text-align:right;">
                 <div class="price-now ${dc}" style="font-size:19px;">${esc(priceStr)}</div>
                 ${loading ? '' : `<div class="price-chg ${dc}">${esc(chgStr)}</div>`}
               </div>
-              ${String(s.id || '').startsWith('pre_') ? `<button class="add-btn" id="btnQuickAddWl" style="padding:5px 10px;font-size:11.5px;margin-top:2px;">+ 관심종목</button>` : ''}
               <button class="icon-btn" data-close-detail="1" style="margin-top:-2px;">✕</button>
             </div>
+          </div>
+          <div class="stock-meta" style="margin-top:6px;align-items:center;">
+            <span class="ticker-code">${esc(s.ticker)}</span>
+            <span class="sector-tag">📁 ${esc(s.folder || '기본')}</span>
+            <span class="sector-tag">${esc(s.sector || '기타')}</span>
+            ${m && m.market ? `<span class="ticker-code">${esc(m.market)}</span>` : ''}
+            ${String(s.id || '').startsWith('pre_') ? `<button class="add-btn" id="btnQuickAddWl" style="padding:3px 10px;font-size:11.5px;border-radius:999px;margin-left:auto;">+ 관심종목</button>` : ''}
           </div>
           <div style="display:flex;gap:6px;margin:12px 0 8px;">
             <button class="chip ${state.detailTab==='info'?'active':''}" data-detail-tab="info" style="flex:1;text-align:center;">📊 종목 정보</button>
