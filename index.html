@@ -855,6 +855,9 @@
       </div>
       <div class="chart-info" id="chartInfo">불러오는 중...</div>
       <div class="chart-box" id="chartBox"></div>
+      <div id="chartScrubWrap" style="display:none;padding:6px 4px 2px;">
+        <input id="chartScrubber" type="range" min="0" max="0" value="0" style="width:100%;accent-color:var(--accent);cursor:pointer;margin:0;" />
+      </div>
       <div class="modal-btns">
         <button class="btn-sec" id="btnChartNews">📰 뉴스·공시</button>
         <button class="btn-pri" data-close="chartModal">닫기</button>
@@ -2705,11 +2708,43 @@
       }
 
       activeChart._geom = { W, padL, padR, step, n, showCrosshair };
+      const scrubWrap = document.getElementById('chartScrubWrap');
+      const scrubEl = document.getElementById('chartScrubber');
+      const maxOff = Math.max(0, activeChart.candles.length - activeChart.count);
+      if (scrubWrap && scrubEl) {
+        if (maxOff > 0) {
+          scrubWrap.style.display = 'block';
+          scrubEl.max = String(maxOff);
+          scrubEl.value = String(maxOff - activeChart.offset);
+        } else {
+          scrubWrap.style.display = 'none';
+        }
+      }
     }
 
     (function bindChartGestures() {
       const box = document.getElementById('chartBox');
+      const scrubEl = document.getElementById('chartScrubber');
       let gesture = null;
+      let rafId = 0;
+
+      function scheduleDraw() {
+        if (rafId) return;
+        rafId = requestAnimationFrame(() => {
+          rafId = 0;
+          drawActiveChart();
+        });
+      }
+
+      if (scrubEl) {
+        scrubEl.addEventListener('touchstart', e => e.stopPropagation(), { passive: true });
+        scrubEl.addEventListener('touchmove', e => e.stopPropagation(), { passive: true });
+        scrubEl.addEventListener('input', () => {
+          const maxOff = Math.max(0, activeChart.candles.length - activeChart.count);
+          activeChart.offset = Math.max(0, Math.min(maxOff, maxOff - Number(scrubEl.value)));
+          scheduleDraw();
+        });
+      }
 
       function idxFromClientX(clientX) {
         const g = activeChart._geom;
@@ -2758,26 +2793,26 @@
         e.preventDefault();
         e.stopPropagation();
         if (e.touches.length === 2 && gesture.mode === 'pinch') {
-          e.preventDefault();
           const d = touchDist(e.touches[0], e.touches[1]);
           if (d > 10 && gesture.dist0 > 10) {
-            const nextCount = Math.max(15, Math.min(activeChart.candles.length, Math.round(gesture.count0 * (gesture.dist0 / d))));
+            const maxC = Math.min(240, activeChart.candles.length);
+            const ratio = Math.pow(gesture.dist0 / d, 1.45);
+            const nextCount = Math.max(12, Math.min(maxC, Math.round(gesture.count0 * ratio)));
             if (nextCount !== activeChart.count) {
               activeChart.count = nextCount;
-              drawActiveChart();
+              scheduleDraw();
             }
           }
         } else if (e.touches.length === 1 && gesture.mode === 'pan') {
           const dx = e.touches[0].clientX - gesture.startX;
-          if (Math.abs(dx) > 5) {
-            e.preventDefault();
+          if (Math.abs(dx) > 4) {
             gesture.moved = true;
             const dCandles = Math.round(dx / pxPerCandle());
             const maxOff = Math.max(0, activeChart.candles.length - activeChart.count);
             const nextOff = Math.max(0, Math.min(maxOff, gesture.startOffset + dCandles));
             if (nextOff !== activeChart.offset) {
               activeChart.offset = nextOff;
-              drawActiveChart();
+              scheduleDraw();
             }
           }
         }
