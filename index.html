@@ -1417,9 +1417,10 @@
             </div>
             ${s.thesis ? `<div class="thesis-box" style="margin-top:8px;">${esc(s.thesis)}</div>` : ''}
             <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);">
-              <div class="mini-actions">
+              <div class="mini-actions" style="flex-wrap:wrap;gap:6px;">
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
+                <a class="btn-ghost" style="padding:7px 12px;font-size:12.5px;text-decoration:none;display:inline-flex;align-items:center;" href="https://dart.fss.or.kr/dsab007/main.do?option=corp&textCrpNm=${encodeURIComponent(s.ticker)}&publicType=A001" target="_blank" rel="noopener">📄 DART 사업보고서</a>
               </div>
               <div class="mini-actions">
                 <button class="link-btn" data-edit-stock="${esc(s.ticker)}">수정</button>
