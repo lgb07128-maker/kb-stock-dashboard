@@ -1371,7 +1371,7 @@
       const items = readByPrefix(PREFIX_REP)
         .filter(r => r && r.title)
         .filter(r => ch === 'ALL' || r.channel === ch)
-        .filter(r => !q || [r.channel, r.broker, r.sector, r.title, r.summary, r.filename].join(' ').toLowerCase().includes(q))
+        .filter(r => !q || [r.channel, r.broker, r.analyst, r.sector, r.title, r.summary, r.filename].join(' ').toLowerCase().includes(q))
         .sort((a, b) => (b.date || '').localeCompare(a.date || ''));
       const el = document.getElementById('reportList');
       if (!items.length) {
@@ -1385,7 +1385,7 @@
           <article class="card">
             <div class="ev-top">
               <span class="ev-date">${esc(r.date)}</span>
-              <span class="sector-tag">${esc(r.broker)}</span>
+              <span class="sector-tag">${esc(r.broker)}${r.analyst ? ' · 👤 ' + esc(r.analyst) : ''}</span>
             </div>
             <div class="note-title" style="margin-top:4px;">${esc(r.title)}</div>
             <div style="margin:4px 0;"><span class="ticker-code">${esc(r.sector)} · ${esc(sizeMb)}</span></div>
