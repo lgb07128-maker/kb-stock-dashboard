@@ -1928,7 +1928,22 @@
         document.getElementById('btnLogout').onclick = async () => {
           await fetch('api/auth/logout', { method: 'POST' }).catch(() => {});
           state.authUser = null;
+          state.isOwner = false;
+          for (const k of Object.keys(localStorage)) {
+            if (k.startsWith(PREFIX_STOCK)) localStorage.removeItem(k);
+          }
+          try {
+            const sr = await fetch('seed_state.json?v=' + Date.now());
+            if (sr.ok) {
+              const seed = await sr.json();
+              for (const [k, v] of Object.entries(seed)) {
+                if (k.startsWith(PREFIX_STOCK)) localStorage.setItem(k, v);
+              }
+            }
+          } catch {}
           renderAuthArea();
+          renderStocks();
+          loadLive();
         };
       } else if (state.googleClientId) {
         box.innerHTML = `<div id="gsiBtnWrap"></div>`;
