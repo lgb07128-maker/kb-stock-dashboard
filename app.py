@@ -859,6 +859,16 @@ def api_user_watchlist_delete(ticker):
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@app.get("/privacy")
+def privacy_page():
+    return """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SRS Dashboard 개인정보처리방침</title></head><body style="font-family:sans-serif;max-width:680px;margin:40px auto;padding:0 16px;line-height:1.6;"><h1>SRS Dashboard 개인정보처리방침</h1><p>SRS Dashboard(https://srs-board.onrender.com)는 Google 로그인 시 사용자 식별자(sub), 이름, 이메일을 본인 전용 관심종목 저장 및 기기 간 동기화 목적으로만 사용합니다.</p><p>수집된 정보는 제3자에게 제공하거나 판매하지 않으며, 로그아웃 또는 요청 시 즉시 삭제할 수 있습니다.</p><p>문의: lgb07128@gmail.com</p></body></html>""", 200, {"Content-Type": "text/html; charset=utf-8"}
+
+
+@app.get("/terms")
+def terms_page():
+    return """<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>SRS Dashboard 이용약관</title></head><body style="font-family:sans-serif;max-width:680px;margin:40px auto;padding:0 16px;line-height:1.6;"><h1>SRS Dashboard 이용약관</h1><p>SRS Dashboard는 국내외 증시 시세, 매크로 일정, 리포트 및 개인 관심종목 메모를 제공하는 정보 대시보드입니다.</p><p>본 서비스의 정보는 투자 참고용이며, 투자 판단의 최종 책임은 이용자 본인에게 있습니다.</p><p>문의: lgb07128@gmail.com</p></body></html>""", 200, {"Content-Type": "text/html; charset=utf-8"}
+
+
 @app.get("/")
 def serve_index():
     return send_from_directory(".", "index.html")
