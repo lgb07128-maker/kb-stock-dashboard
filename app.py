@@ -292,6 +292,11 @@ def fetch_stock_bundle(code: str) -> dict:
         opm = _fin_val("영업이익률", latest_col)
         roe = _fin_val("ROE", latest_col)
         payout = _fin_val("배당성향", latest_col)
+        if payout in (None, "-", "N/A"):
+            dps_v = _to_num(_fin_val("주당배당금", latest_col)) or _to_num(infos.get("dividend"))
+            eps_v = _to_num(_fin_val("EPS", latest_col)) or _to_num(infos.get("eps"))
+            if dps_v is not None and eps_v is not None and eps_v > 0:
+                payout = round(dps_v / eps_v * 100, 1)
         debt_ratio = _fin_val("부채비율", latest_col)
         quick_ratio = _fin_val("당좌비율", latest_col)
         reserve_ratio = _fin_val("유보율", latest_col)
