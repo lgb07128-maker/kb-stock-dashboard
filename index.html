@@ -381,6 +381,39 @@
       background: var(--surface); border: 1px dashed var(--line-outer); border-radius: var(--radius);
     }
     .hidden { display: none !important; }
+
+    /* Smooth iOS-style transitions & animations */
+    @keyframes tabFadeSlide {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes cardPopIn {
+      from { opacity: 0; transform: translateY(10px) scale(0.985); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    @keyframes modalSlideUp {
+      from { opacity: 0; transform: translateY(18px) scale(0.98); }
+      to { opacity: 1; transform: translateY(0) scale(1); }
+    }
+    section[id^="tab-"]:not(.hidden) {
+      animation: tabFadeSlide 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+    .glass-card, .event-row, .macro-card, .note-card {
+      animation: cardPopIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+      transition: transform 0.2s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.2s ease;
+    }
+    .glass-card:hover, .event-row:hover {
+      transform: translateY(-2px);
+    }
+    .glass-card:active, .tab-btn:active, .chip:active, .add-btn:active {
+      transform: scale(0.98);
+    }
+    .tab-btn, .chip {
+      transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
+    }
+    .modal-backdrop.open .modal {
+      animation: modalSlideUp 0.26s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
   </style>
 </head>
 <body>
