@@ -747,7 +747,7 @@
 
   <!-- MODAL: STOCK DETAIL -->
   <div class="modal-backdrop" id="stockDetailModal">
-    <div class="modal" style="max-width:560px;padding:18px 18px 20px;">
+    <div class="modal" style="max-width:560px;padding:20px 20px 22px;background:rgba(235,246,255,0.88);backdrop-filter:blur(28px) saturate(180%);-webkit-backdrop-filter:blur(28px) saturate(180%);border:1px solid rgba(255,255,255,0.82);">
       <div id="stockDetailBody"></div>
     </div>
   </div>
@@ -1133,19 +1133,19 @@
       const pnl = calcPnl(s, m);
 
       const metricsHtml = m ? `
-        <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:12px;">
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">전일종가</div><div class="m-val">${esc(m.prevClose)}원</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">시가총액</div><div class="m-val">${esc(m.marketCap)}</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">PER / 12M Fwd</div><div class="m-val">${esc(m.per)} / ${esc(m.cnsPer)}</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">PBR / ROE</div><div class="m-val">${esc(m.pbr)} / ${esc(m.roe)}</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm)} · ${esc(m.revGrowth)}</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">EV/EBITDA · 배당성향</div><div class="m-val">${esc(m.evEbitda || '-')} · ${esc(m.payout)}</div></div>
-          <div class="m-cell" style="grid-column:span 2;background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);display:flex;justify-content:space-between;align-items:center;"><span class="m-lbl" style="margin:0;">외국인소진율</span><span class="m-val">${esc(m.foreignRate)}</span></div>
+        <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);gap:10px 14px;margin-top:14px;padding-top:12px;border-top:1px solid rgba(14,165,233,0.14);background:transparent;border-left:none;border-right:none;border-bottom:none;border-radius:0;">
+          <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">전일종가</div><div class="m-val">${esc(m.prevClose)}원</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">시가총액</div><div class="m-val">${esc(m.marketCap)}</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">PER / 12M Fwd</div><div class="m-val">${esc(m.per)} / ${esc(m.cnsPer)}</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">PBR / ROE</div><div class="m-val">${esc(m.pbr)} / ${esc(m.roe)}</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm)} · ${esc(m.revGrowth)}</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">EV/EBITDA · 배당성향</div><div class="m-val">${esc(m.evEbitda || '-')} · ${esc(m.payout)}</div></div>
+          <div class="m-cell" style="grid-column:span 2;padding:4px 0 0;display:flex;justify-content:space-between;align-items:center;"><span class="m-lbl" style="margin:0;">외국인소진율</span><span class="m-val">${esc(m.foreignRate)}</span></div>
         </div>
-        <div class="supply-strip" style="margin-top:8px;gap:8px;">
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:9px 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="sup-lbl">개인 수급</div><div class="sup-val ${supplyClass(sup.individual)}">${esc(sup.individual || '-')}</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:9px 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="sup-lbl">외국인 수급</div><div class="sup-val ${supplyClass(sup.foreigner)}">${esc(sup.foreigner || '-')}</div></div>
-          <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:9px 10px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="sup-lbl">기관 수급</div><div class="sup-val ${supplyClass(sup.organ)}">${esc(sup.organ || '-')}</div></div>
+        <div class="supply-strip" style="margin-top:12px;padding-top:12px;border-top:1px solid rgba(14,165,233,0.14);gap:8px;background:transparent;">
+          <div class="m-cell" style="padding:2px 0;"><div class="sup-lbl">개인 수급</div><div class="sup-val ${supplyClass(sup.individual)}">${esc(sup.individual || '-')}</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="sup-lbl">외국인 수급</div><div class="sup-val ${supplyClass(sup.foreigner)}">${esc(sup.foreigner || '-')}</div></div>
+          <div class="m-cell" style="padding:2px 0;"><div class="sup-lbl">기관 수급</div><div class="sup-val ${supplyClass(sup.organ)}">${esc(sup.organ || '-')}</div></div>
         </div>` : `<div class="metrics-grid"><div class="m-cell" style="grid-column:span 3;text-align:center;color:var(--ink-muted);padding:12px 0;">실시간 시세·재무·수급 조회 중...</div></div>`;
 
       return `
@@ -1537,13 +1537,13 @@
                 <div class="price-chg ${dc}">${sign}${esc(m.comparePrice || '0')} (${esc(m.fluctuation || '0.00')}%)</div>
               </div>
             </div>
-            <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);gap:8px;margin-top:10px;">
-              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">최대주주 지분율</div><div class="m-val" style="color:${stakeLow ? 'var(--accent)' : 'inherit'};">${esc(stakeStr)}${stakeLow ? ' (≤40%)' : ''}</div></div>
-              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">PBR / PER</div><div class="m-val">${esc(m.pbr || '-')} / ${esc(m.per || '-')}</div></div>
-              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">배당성향 / 수익률</div><div class="m-val">${esc(m.payout || '-')} / ${esc(m.dividendYield || '-')}</div></div>
-              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">부채비율</div><div class="m-val">${esc(m.debtRatio || '-')}</div></div>
-              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">당좌비율 / 유보율</div><div class="m-val">${esc(m.quickRatio || '-')} / ${esc(m.reserveRatio || '-')}</div></div>
-              <div class="m-cell" style="background:rgba(255,255,255,0.52);padding:10px 12px;border-radius:14px;border:1px solid rgba(255,255,255,0.7);"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm || '-')} / ${esc(m.revGrowth || '-')}</div></div>
+            <div class="metrics-grid" style="grid-template-columns:repeat(2,1fr);gap:10px 14px;margin-top:12px;padding-top:10px;border-top:1px solid rgba(14,165,233,0.14);background:transparent;border-left:none;border-right:none;border-bottom:none;border-radius:0;">
+              <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">최대주주 지분율</div><div class="m-val" style="color:${stakeLow ? 'var(--accent)' : 'inherit'};">${esc(stakeStr)}${stakeLow ? ' (≤40%)' : ''}</div></div>
+              <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">PBR / PER</div><div class="m-val">${esc(m.pbr || '-')} / ${esc(m.per || '-')}</div></div>
+              <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">배당성향 / 수익률</div><div class="m-val">${esc(m.payout || '-')} / ${esc(m.dividendYield || '-')}</div></div>
+              <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">부채비율</div><div class="m-val">${esc(m.debtRatio || '-')}</div></div>
+              <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">당좌비율 / 유보율</div><div class="m-val">${esc(m.quickRatio || '-')} / ${esc(m.reserveRatio || '-')}</div></div>
+              <div class="m-cell" style="padding:2px 0;"><div class="m-lbl">영업이익률 / 성장률</div><div class="m-val">${esc(m.opm || '-')} / ${esc(m.revGrowth || '-')}</div></div>
             </div>
             <div class="thesis-box">${esc(it.catalyst || '')}</div>
             <div class="card-foot">
