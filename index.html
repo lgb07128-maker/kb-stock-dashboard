@@ -583,6 +583,7 @@
       <button class="tab-btn" data-tab="macro">🌐 글로벌 매크로</button>
       <button class="tab-btn" data-tab="reports">📑 리포트</button>
       <button class="tab-btn" data-tab="notes">📝 시황 정리</button>
+      <button class="tab-btn" data-tab="journal">📔 매매일지</button>
     </nav>
 
     <!-- 1. WATCHLIST -->
@@ -662,6 +663,44 @@
       </div>
       <div class="cards-grid" id="noteList"></div>
     </section>
+
+    <!-- 6. JOURNAL (매매일지) -->
+    <section id="tab-journal" class="hidden">
+      <div class="chips-row" id="journalTagChips" style="margin-bottom:8px;"></div>
+      <div class="toolbar">
+        <input class="search-input" id="searchJournal" type="search" placeholder="일지 제목·종목·내용 검색..." />
+        <button class="add-btn" id="btnOpenJournalModal">+ 일지</button>
+      </div>
+      <div class="cards-grid" id="journalList"></div>
+    </section>
+  </div>
+
+  <!-- MODAL: JOURNAL -->
+  <div class="modal-backdrop" id="journalModal">
+    <div class="modal">
+      <h3 id="journalModalTitle">매매일지 작성</h3>
+      <div style="display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px;">
+        <div class="field"><label>날짜</label><input id="fJrnDate" type="date" /></div>
+        <div class="field">
+          <label>태그</label>
+          <select id="fJrnTag">
+            <option value="원칙준수">원칙준수</option>
+            <option value="분할매수">분할매수</option>
+            <option value="익절">익절</option>
+            <option value="손절">손절</option>
+            <option value="뇌동매매">뇌동매매</option>
+            <option value="복기">복기</option>
+          </select>
+        </div>
+      </div>
+      <div class="field"><label>관련 종목 (선택)</label><input id="fJrnStock" placeholder="예: SK하이닉스, 알테오젠" /></div>
+      <div class="field"><label>제목</label><input id="fJrnTitle" placeholder="예: SK하이닉스 눌림목 분할 진입" /></div>
+      <div class="field"><label>매매 근거 · 복기 내용</label><textarea id="fJrnBody" rows="5" placeholder="진입·청산 이유, 잘한 점, 고칠 점을 자유롭게 기록해 보세요."></textarea></div>
+      <div class="modal-actions">
+        <button class="btn-ghost" data-close="journalModal">취소</button>
+        <button class="btn-primary" id="btnSaveJournal">저장</button>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: FEEDBACK -->
@@ -971,12 +1010,15 @@
     }
 
     const PREFIX_FOLDER = 'srs_wl_folders_v1';
+    const PREFIX_JOURNAL = 'srs_jrn_v1_';
     state.folder = '전체';
     state.sortBy = 'default';
     state.detailTicker = null;
     state.detailTab = 'info';
     state.pnlPeriod = 'all';
     state.detailPnlPeriod = 'all';
+    state.journalTag = '전체';
+    state.editingJournalId = null;
 
     function filterTradesByPeriod(trades, period) {
       const list = Array.isArray(trades) ? trades : [];
@@ -1847,6 +1889,69 @@
       document.getElementById('bioModal').classList.add('open');
     }
 
+    function renderJournal() {
+      const tags = ['전체', '원칙준수', '분할매수', '익절', '손절', '뇌동매매', '복기'];
+      const chipEl = document.getElementById('journalTagChips');
+      if (chipEl) {
+        chipEl.innerHTML = tags.map(t => `<button class="chip ${state.journalTag===t?'active':''}" data-jrn-tag="${esc(t)}">${esc(t)}</button>`).join('');
+        chipEl.querySelectorAll('[data-jrn-tag]').forEach(b => {
+          b.onclick = () => { state.journalTag = b.dataset.jrnTag; renderJournal(); };
+        });
+      }
+      const q = (document.getElementById('searchJournal').value || '').trim().toLowerCase();
+      const items = readByPrefix(PREFIX_JOURNAL)
+        .filter(j => j && j.title)
+        .filter(j => state.journalTag === '전체' || j.tag === state.journalTag)
+        .filter(j => !q || [j.tag, j.stock, j.title, j.body, j.date].join(' ').toLowerCase().includes(q))
+        .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.id || '').localeCompare(a.id || ''));
+      const el = document.getElementById('journalList');
+      if (!el) return;
+      if (!items.length) {
+        el.innerHTML = `<div class="empty">작성된 매매일지가 아직 없어요. 오른쪽 위 <strong>+ 일지</strong> 버튼으로 첫 기록을 남겨 보세요!</div>`;
+        return;
+      }
+      el.innerHTML = items.map(j => `
+        <article class="card">
+          <div class="note-meta">
+            <span class="cat-badge">${esc(j.tag || '복기')}</span>
+            <span class="ev-date">${esc(j.date || '')}</span>
+          </div>
+          <div class="note-title">${esc(j.title)}</div>
+          ${j.stock ? `<div style="margin:4px 0;"><span class="sector-tag">${esc(j.stock)}</span></div>` : ''}
+          <div class="note-body">${esc(j.body || '')}</div>
+          <div class="card-foot" style="margin-top:8px;">
+            <span></span>
+            <div class="mini-actions">
+              <button class="link-btn" data-edit-jrn="${esc(j.id)}">수정</button>
+              <button class="link-btn danger" data-del-jrn="${esc(j.id)}">삭제</button>
+            </div>
+          </div>
+        </article>
+      `).join('');
+      el.querySelectorAll('[data-edit-jrn]').forEach(b => {
+        b.onclick = () => openJournalModal(b.dataset.editJrn);
+      });
+      el.querySelectorAll('[data-del-jrn]').forEach(b => {
+        b.onclick = () => {
+          localStorage.removeItem(PREFIX_JOURNAL + b.dataset.delJrn);
+          deleteStockFromServer('JRN:' + b.dataset.delJrn);
+          renderJournal();
+        };
+      });
+    }
+
+    function openJournalModal(id = null) {
+      const existing = id ? JSON.parse(localStorage.getItem(PREFIX_JOURNAL + id) || 'null') : null;
+      state.editingJournalId = existing ? existing.id : null;
+      document.getElementById('journalModalTitle').textContent = existing ? '매매일지 수정' : '매매일지 작성';
+      document.getElementById('fJrnDate').value = existing ? (existing.date || todayStr()) : todayStr();
+      document.getElementById('fJrnTag').value = existing ? (existing.tag || '원칙준수') : '원칙준수';
+      document.getElementById('fJrnStock').value = existing ? (existing.stock || '') : '';
+      document.getElementById('fJrnTitle').value = existing ? (existing.title || '') : '';
+      document.getElementById('fJrnBody').value = existing ? (existing.body || '') : '';
+      document.getElementById('journalModal').classList.add('open');
+    }
+
     function switchTab(tabName) {
       state.tab = tabName;
       sessionStorage.setItem(TAB_KEY, tabName);
@@ -1857,6 +1962,7 @@
       document.getElementById('tab-macro').classList.toggle('hidden', tabName !== 'macro');
       document.getElementById('tab-reports').classList.toggle('hidden', tabName !== 'reports');
       document.getElementById('tab-notes').classList.toggle('hidden', tabName !== 'notes');
+      document.getElementById('tab-journal').classList.toggle('hidden', tabName !== 'journal');
       if (tabName === 'shareholder' && !state.shLoaded) loadShareholder();
     }
 
@@ -2390,11 +2496,32 @@
       document.getElementById('eventModal').classList.add('open');
     };
     document.getElementById('btnOpenNoteModal').onclick = () => openNoteModal();
+    document.getElementById('btnOpenJournalModal').onclick = () => openJournalModal();
+    document.getElementById('btnSaveJournal').onclick = () => {
+      const title = document.getElementById('fJrnTitle').value.trim();
+      if (!title) return;
+      const id = state.editingJournalId || uid('jrn');
+      const item = {
+        id,
+        ticker: 'JRN:' + id,
+        date: document.getElementById('fJrnDate').value || todayStr(),
+        tag: document.getElementById('fJrnTag').value || '복기',
+        stock: document.getElementById('fJrnStock').value.trim(),
+        title,
+        body: document.getElementById('fJrnBody').value.trim(),
+        updated: todayStr(),
+      };
+      localStorage.setItem(PREFIX_JOURNAL + id, JSON.stringify(item));
+      syncStockToServer(item);
+      document.getElementById('journalModal').classList.remove('open');
+      renderJournal();
+    };
     document.getElementById('searchStock').oninput = () => { renderStocks(); ensureVisibleQuotes(); };
     document.getElementById('searchBio').oninput = renderBio;
     document.getElementById('searchSh').oninput = renderShareholder;
     document.getElementById('btnRefreshSh').onclick = () => loadShareholder(true);
     document.getElementById('searchNote').oninput = renderNotes;
+    document.getElementById('searchJournal').oninput = renderJournal;
 
     async function loadLive() {
       try {
@@ -2576,13 +2703,20 @@
         const items = d.items || [];
         if (items.length) {
           for (const k of Object.keys(localStorage)) {
-            if (k.startsWith(PREFIX_STOCK)) localStorage.removeItem(k);
+            if (k.startsWith(PREFIX_STOCK) || k.startsWith(PREFIX_JOURNAL)) localStorage.removeItem(k);
           }
           for (const it of items) {
-            localStorage.setItem(PREFIX_STOCK + (it.id || it.ticker), JSON.stringify(it));
+            if (it && String(it.ticker || '').startsWith('JRN:')) {
+              localStorage.setItem(PREFIX_JOURNAL + it.id, JSON.stringify(it));
+            } else {
+              localStorage.setItem(PREFIX_STOCK + (it.id || it.ticker), JSON.stringify(it));
+            }
           }
         } else {
           for (const it of readByPrefix(PREFIX_STOCK)) {
+            syncStockToServer(it);
+          }
+          for (const it of readByPrefix(PREFIX_JOURNAL)) {
             syncStockToServer(it);
           }
         }
@@ -2647,6 +2781,7 @@
       renderMacro();
       renderReports();
       renderNotes();
+      renderJournal();
       loadLive();
     }
     bootWeb();
