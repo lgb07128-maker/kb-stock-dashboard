@@ -588,6 +588,7 @@
     <!-- 1. WATCHLIST -->
     <section id="tab-watchlist">
       <div class="chips-row" id="folderChips" style="margin-bottom:8px;"></div>
+      <div id="portfolioPnlBox" style="margin-bottom:10px;"></div>
       <div class="toolbar" style="flex-wrap:wrap;gap:6px;">
         <input class="search-input" id="searchStock" type="search" placeholder="내 관심종목 검색..." style="flex:1;min-width:140px;" />
         <select class="sort-select" id="sortStock" aria-label="정렬 기준">
@@ -973,6 +974,128 @@
     state.folder = '전체';
     state.sortBy = 'default';
     state.detailTicker = null;
+    state.detailTab = 'info';
+    state.pnlPeriod = 'all';
+    state.detailPnlPeriod = 'all';
+
+    function filterTradesByPeriod(trades, period) {
+      const list = Array.isArray(trades) ? trades : [];
+      if (!period || period === 'all') return list;
+      const now = new Date();
+      let cutoff = new Date(now);
+      if (period === '1w') cutoff.setDate(now.getDate() - 7);
+      else if (period === '1m') cutoff.setMonth(now.getMonth() - 1);
+      else if (period === '3m') cutoff.setMonth(now.getMonth() - 3);
+      else if (period === 'ytd') cutoff = new Date(now.getFullYear(), 0, 1);
+      const cutStr = cutoff.toISOString().slice(0, 10);
+      return list.filter(t => (t.date || '') >= cutStr);
+    }
+
+    function computeStockTradesPnl(s, period) {
+      const allTrades = [...(Array.isArray(s.trades) ? s.trades : [])].sort((a, b) => (a.date || '').localeCompare(b.date || ''));
+      const m = state.quotes[s.ticker];
+      const curPrice = m ? parseNum(m.price) : null;
+      let holdQty = 0;
+      let holdCost = 0;
+      let totalBuy = 0;
+      let totalSell = 0;
+      let realized = 0;
+
+      // Compute avg cost across all trades chronologically, attribute realized PnL within period
+      const now = new Date();
+      let cutStr = '';
+      if (period === '1w') { const d = new Date(now); d.setDate(now.getDate() - 7); cutStr = d.toISOString().slice(0, 10); }
+      else if (period === '1m') { const d = new Date(now); d.setMonth(now.getMonth() - 1); cutStr = d.toISOString().slice(0, 10); }
+      else if (period === '3m') { const d = new Date(now); d.setMonth(now.getMonth() - 3); cutStr = d.toISOString().slice(0, 10); }
+      else if (period === 'ytd') { cutStr = `${now.getFullYear()}-01-01`; }
+
+      for (const t of allTrades) {
+        const p = Number(t.price) || 0;
+        const q = Number(t.qty) || 0;
+        if (p <= 0 || q <= 0) continue;
+        const inPeriod = !cutStr || (t.date || '') >= cutStr;
+        if (t.type === 'buy') {
+          holdCost += p * q;
+          holdQty += q;
+          if (inPeriod) totalBuy += p * q;
+        } else if (t.type === 'sell') {
+          const avg = holdQty > 0 ? holdCost / holdQty : p;
+          const sellQty = Math.min(q, holdQty);
+          const pnl = (p - avg) * sellQty;
+          holdCost = Math.max(0, holdCost - avg * sellQty);
+          holdQty = Math.max(0, holdQty - sellQty);
+          if (inPeriod) {
+            totalSell += p * q;
+            realized += pnl;
+          }
+        }
+      }
+      const avgBuy = holdQty > 0 ? holdCost / holdQty : 0;
+      const unrealized = (holdQty > 0 && curPrice) ? (curPrice - avgBuy) * holdQty : 0;
+      const totalPnl = realized + unrealized;
+      const base = totalBuy > 0 ? totalBuy : holdCost;
+      const pct = base > 0 ? (totalPnl / base) * 100 : null;
+      return {
+        count: filterTradesByPeriod(allTrades, period).length,
+        holdQty,
+        avgBuy,
+        totalBuy,
+        totalSell,
+        realized,
+        unrealized,
+        totalPnl,
+        pct,
+      };
+    }
+
+    function renderPortfolioPnl() {
+      const box = document.getElementById('portfolioPnlBox');
+      if (!box) return;
+      const stocks = mergedStocks();
+      const hasAnyTrade = stocks.some(s => Array.isArray(s.trades) && s.trades.length > 0);
+      if (!hasAnyTrade) {
+        box.innerHTML = '';
+        return;
+      }
+      let realized = 0, unrealized = 0, totalBuy = 0, holdCost = 0, count = 0;
+      for (const s of stocks) {
+        if (!Array.isArray(s.trades) || !s.trades.length) continue;
+        const r = computeStockTradesPnl(s, state.pnlPeriod);
+        realized += r.realized;
+        unrealized += r.unrealized;
+        totalBuy += r.totalBuy;
+        holdCost += r.holdQty * r.avgBuy;
+        count += r.count;
+      }
+      const totalPnl = realized + unrealized;
+      const base = totalBuy > 0 ? totalBuy : holdCost;
+      const pct = base > 0 ? (totalPnl / base) * 100 : null;
+      const cls = totalPnl > 0 ? 'up' : (totalPnl < 0 ? 'down' : 'flat');
+      const sign = totalPnl > 0 ? '+' : '';
+      const periods = [['all','전체'],['1w','1주'],['1m','1개월'],['3m','3개월'],['ytd','올해']];
+      box.innerHTML = `
+        <div class="card" style="padding:12px 15px;border-radius:22px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            <span style="font-size:13px;font-weight:800;">📊 전체 기간별 수익</span>
+            <div style="display:flex;gap:4px;flex-wrap:wrap;">
+              ${periods.map(([k, lbl]) => `<button class="chip ${state.pnlPeriod===k?'active':''}" style="padding:3px 9px;font-size:11px;" data-pnl-p="${k}">${lbl}</button>`).join('')}
+            </div>
+          </div>
+          <div style="display:flex;justify-content:space-between;align-items:baseline;gap:8px;flex-wrap:wrap;">
+            <div>
+              <span class="${cls}" style="font-size:18px;font-weight:800;">${sign}${Math.round(totalPnl).toLocaleString()}원</span>
+              ${pct !== null ? `<span class="pnl-pill ${cls}" style="margin-left:6px;">${pct > 0 ? '+' : ''}${pct.toFixed(2)}%</span>` : ''}
+            </div>
+            <div style="font-size:11.5px;color:var(--ink-muted);">
+              실현 ${Math.round(realized).toLocaleString()}원 · 평가 ${Math.round(unrealized).toLocaleString()}원 (${count}건)
+            </div>
+          </div>
+        </div>
+      `;
+      box.querySelectorAll('[data-pnl-p]').forEach(b => {
+        b.onclick = () => { state.pnlPeriod = b.dataset.pnlP; renderPortfolioPnl(); };
+      });
+    }
 
     function parseNum(v) {
       const n = parseFloat(String(v || '').replace(/,/g, '').replace(/%/g, '').trim());
@@ -1168,23 +1291,76 @@
               <button class="icon-btn" data-close-detail="1" style="margin-top:-2px;">✕</button>
             </div>
           </div>
-          ${pnl ? `<div style="margin:10px 0 4px;display:flex;gap:8px;align-items:center;font-size:12.5px;"><span>진입가 <strong>${pnl.entry.toLocaleString()}원</strong></span><span class="pnl-pill ${pnl.cls}">손익 ${esc(pnl.text)}</span></div>` : ''}
-          ${metricsHtml}
-          <div class="status-row" style="margin-top:12px;">
-            <button class="status-badge ${STATUS_CLASS[s.status] || 'st-watch'}" data-cycle="${esc(s.ticker)}">${esc(s.status || '관찰중')}</button>
-            <span class="target-line">${s.target ? '목표가: ' + esc(s.target) : ''}</span>
+          <div style="display:flex;gap:6px;margin:12px 0 8px;">
+            <button class="chip ${state.detailTab==='info'?'active':''}" data-detail-tab="info" style="flex:1;text-align:center;">📊 종목 정보</button>
+            <button class="chip ${state.detailTab==='trades'?'active':''}" data-detail-tab="trades" style="flex:1;text-align:center;">📒 매매 기록 (${(s.trades||[]).length})</button>
           </div>
-          ${s.thesis ? `<div class="thesis-box" style="margin-top:8px;">${esc(s.thesis)}</div>` : ''}
-          <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);">
-            <div class="mini-actions">
-              <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
-              <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
+          ${state.detailTab === 'info' ? `
+            ${pnl ? `<div style="margin:6px 0 4px;display:flex;gap:8px;align-items:center;font-size:12.5px;"><span>진입가 <strong>${pnl.entry.toLocaleString()}원</strong></span><span class="pnl-pill ${pnl.cls}">손익 ${esc(pnl.text)}</span></div>` : ''}
+            ${metricsHtml}
+            <div class="status-row" style="margin-top:12px;">
+              <button class="status-badge ${STATUS_CLASS[s.status] || 'st-watch'}" data-cycle="${esc(s.ticker)}">${esc(s.status || '관찰중')}</button>
+              <span class="target-line">${s.target ? '목표가: ' + esc(s.target) : ''}</span>
             </div>
-            <div class="mini-actions">
-              <button class="link-btn" data-edit-stock="${esc(s.ticker)}">수정</button>
-              ${s.isPreset ? '' : `<button class="link-btn danger" data-del-stock="${esc(s.id)}">삭제</button>`}
+            ${s.thesis ? `<div class="thesis-box" style="margin-top:8px;">${esc(s.thesis)}</div>` : ''}
+            <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);">
+              <div class="mini-actions">
+                <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
+                <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
+              </div>
+              <div class="mini-actions">
+                <button class="link-btn" data-edit-stock="${esc(s.ticker)}">수정</button>
+                ${s.isPreset ? '' : `<button class="link-btn danger" data-del-stock="${esc(s.id)}">삭제</button>`}
+              </div>
             </div>
-          </div>
+          ` : (() => {
+            const tr = computeStockTradesPnl(s, state.detailPnlPeriod);
+            const tCls = tr.totalPnl > 0 ? 'up' : (tr.totalPnl < 0 ? 'down' : 'flat');
+            const tSign = tr.totalPnl > 0 ? '+' : '';
+            const periods = [['all','전체'],['1w','1주'],['1m','1개월'],['3m','3개월'],['ytd','올해']];
+            const rows = [...filterTradesByPeriod(s.trades || [], state.detailPnlPeriod)].sort((a,b) => (b.date||'').localeCompare(a.date||''));
+            return `
+              <div style="margin-top:6px;">
+                <div style="display:flex;gap:4px;flex-wrap:wrap;margin-bottom:8px;">
+                  ${periods.map(([k,lbl]) => `<button class="chip ${state.detailPnlPeriod===k?'active':''}" style="padding:3px 9px;font-size:11px;" data-det-p="${k}">${lbl}</button>`).join('')}
+                </div>
+                <div style="padding:10px 12px;border-radius:14px;background:rgba(255,255,255,0.45);margin-bottom:10px;">
+                  <div style="display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:6px;">
+                    <span class="${tCls}" style="font-size:17px;font-weight:800;">${tSign}${Math.round(tr.totalPnl).toLocaleString()}원</span>
+                    ${tr.pct !== null ? `<span class="pnl-pill ${tCls}">${tr.pct > 0 ? '+' : ''}${tr.pct.toFixed(2)}%</span>` : ''}
+                  </div>
+                  <div style="font-size:11.5px;color:var(--ink-muted);margin-top:4px;">
+                    보유 ${tr.holdQty.toLocaleString()}주 (평균 ${tr.avgBuy ? Math.round(tr.avgBuy).toLocaleString() : 0}원) · 실현 ${Math.round(tr.realized).toLocaleString()}원 · 평가 ${Math.round(tr.unrealized).toLocaleString()}원
+                  </div>
+                </div>
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:6px;">
+                  <input id="fTrDate" type="date" value="${todayStr()}" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <select id="fTrType" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;font-weight:700;">
+                    <option value="buy">매수</option>
+                    <option value="sell">매도</option>
+                  </select>
+                  <input id="fTrPrice" type="number" min="1" placeholder="단가 (원)" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <input id="fTrQty" type="number" min="1" placeholder="수량 (주)" style="padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                </div>
+                <div style="display:flex;gap:6px;margin-bottom:10px;">
+                  <input id="fTrNote" placeholder="메모 (선택)" style="flex:1;padding:7px 9px;border-radius:10px;border:1px solid var(--line-outer);background:#fff;font-size:12.5px;" />
+                  <button class="add-btn" id="btnAddTrade" style="padding:7px 12px;font-size:12.5px;">+ 기록</button>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:6px;max-height:220px;overflow:auto;">
+                  ${rows.length ? rows.map(t => `
+                    <div style="display:flex;justify-content:space-between;align-items:center;padding:8px 10px;border-radius:12px;background:rgba(255,255,255,0.45);font-size:12.5px;">
+                      <div>
+                        <span class="pnl-pill ${t.type==='buy'?'up':'down'}" style="margin-right:4px;">${t.type==='buy'?'매수':'매도'}</span>
+                        <strong>${Number(t.price).toLocaleString()}원</strong> × ${Number(t.qty).toLocaleString()}주
+                        <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${esc(t.date)}${t.note ? ' · ' + esc(t.note) : ''}</div>
+                      </div>
+                      <button class="icon-btn" data-del-trade="${esc(t.id)}" style="width:26px;height:26px;">✕</button>
+                    </div>
+                  `).join('') : `<div style="text-align:center;color:var(--ink-muted);font-size:12.5px;padding:12px 0;">아직 매매 기록이 없어요.</div>`}
+                </div>
+              </div>
+            `;
+          })()}
         </div>
       `;
     }
@@ -1227,11 +1403,55 @@
       });
       body.querySelectorAll('[data-news]').forEach(b => b.onclick = () => openNewsModal(b.dataset.news, b.dataset.name));
       body.querySelectorAll('[data-chart]').forEach(b => b.onclick = () => openChartModal(b.dataset.chart, b.dataset.chartName));
+      body.querySelectorAll('[data-detail-tab]').forEach(b => {
+        b.onclick = () => { state.detailTab = b.dataset.detailTab; openStockDetail(ticker); };
+      });
+      body.querySelectorAll('[data-det-p]').forEach(b => {
+        b.onclick = () => { state.detailPnlPeriod = b.dataset.detP; openStockDetail(ticker); };
+      });
+      const addTr = document.getElementById('btnAddTrade');
+      if (addTr) {
+        addTr.onclick = () => {
+          const price = Number(document.getElementById('fTrPrice').value);
+          const qty = Number(document.getElementById('fTrQty').value);
+          if (!price || !qty || price <= 0 || qty <= 0) return;
+          const cur = mergedStocks().find(x => x.ticker === ticker);
+          if (!cur) return;
+          if (!Array.isArray(cur.trades)) cur.trades = [];
+          cur.trades.push({
+            id: 'tr_' + Date.now() + '_' + Math.random().toString(36).slice(2, 6),
+            date: document.getElementById('fTrDate').value || todayStr(),
+            type: document.getElementById('fTrType').value || 'buy',
+            price,
+            qty,
+            note: (document.getElementById('fTrNote').value || '').trim(),
+          });
+          cur.updated = todayStr();
+          delete cur.isPreset;
+          localStorage.setItem(PREFIX_STOCK + cur.id, JSON.stringify(cur));
+          syncStockToServer(cur);
+          renderStocks();
+          openStockDetail(ticker);
+        };
+      }
+      body.querySelectorAll('[data-del-trade]').forEach(b => {
+        b.onclick = () => {
+          const cur = mergedStocks().find(x => x.ticker === ticker);
+          if (!cur || !Array.isArray(cur.trades)) return;
+          cur.trades = cur.trades.filter(t => t.id !== b.dataset.delTrade);
+          cur.updated = todayStr();
+          localStorage.setItem(PREFIX_STOCK + cur.id, JSON.stringify(cur));
+          syncStockToServer(cur);
+          renderStocks();
+          openStockDetail(ticker);
+        };
+      });
       document.getElementById('stockDetailModal').classList.add('open');
     }
 
     function renderStocks() {
       renderFolderChips();
+      renderPortfolioPnl();
       const items = getFilteredStocks();
       const el = document.getElementById('stockList');
       if (!items.length) {
@@ -2089,6 +2309,7 @@
       if (!name || !ticker) return;
       const id = state.editingStockId || ('stk_' + ticker);
       const entryRaw = document.getElementById('fStockEntry').value.trim();
+      const existingStock = state.editingStockId ? JSON.parse(localStorage.getItem(PREFIX_STOCK + state.editingStockId) || 'null') : null;
       const item = {
         id, name, ticker,
         folder: document.getElementById('fStockFolder').value || '기본',
@@ -2097,6 +2318,7 @@
         entryPrice: entryRaw ? Number(entryRaw) : '',
         target: document.getElementById('fStockTarget').value.trim(),
         thesis: document.getElementById('fStockThesis').value.trim(),
+        trades: (existingStock && Array.isArray(existingStock.trades)) ? existingStock.trades : [],
         updated: todayStr(),
       };
       localStorage.setItem(PREFIX_STOCK + id, JSON.stringify(item));
