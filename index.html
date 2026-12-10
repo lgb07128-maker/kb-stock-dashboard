@@ -423,7 +423,8 @@
         <div class="brand-eyebrow">KRX LIVE · MACRO · NOTES</div>
         <h1 class="brand-title">SRS Dashboard</h1>
       </div>
-      <div class="topbar-actions" style="display:flex;gap:6px;align-items:center;">
+      <div class="topbar-actions" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end;">
+        <button class="btn-ghost" id="btnFeedback">💬 건의사항</button>
         <div id="authArea" style="display:flex;align-items:center;gap:6px;"></div>
         <button class="btn-ghost" id="btnRefresh">↻ 새로고침</button>
       </div>
@@ -507,6 +508,29 @@
       </div>
       <div class="cards-grid" id="noteList"></div>
     </section>
+  </div>
+
+  <!-- MODAL: FEEDBACK -->
+  <div class="modal-backdrop" id="feedbackModal">
+    <div class="modal">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+        <h3 style="margin:0;">💬 건의사항</h3>
+        <button class="icon-btn" id="closeFeedbackModal">✕</button>
+      </div>
+      <div class="field">
+        <label>개선 아이디어 · 추가하고 싶은 기능</label>
+        <textarea id="fFeedbackText" placeholder="자유롭게 남겨 주세요. 제작자에게만 전달됩니다." maxlength="1000"></textarea>
+      </div>
+      <div id="feedbackMsg" style="font-size:12.5px;color:var(--accent);margin-bottom:8px;"></div>
+      <div class="modal-actions">
+        <button class="btn-secondary" id="cancelFeedback">닫기</button>
+        <button class="btn-primary" id="submitFeedback">보내기</button>
+      </div>
+      <div id="ownerFeedbackBox" class="hidden" style="margin-top:16px;padding-top:12px;border-top:1px solid var(--line-outer);">
+        <div class="section-title" style="margin-bottom:8px;">🔒 받은 건의함 (제작자 전용)</div>
+        <div id="ownerFeedbackList" style="display:flex;flex-direction:column;gap:8px;max-height:240px;overflow:auto;"></div>
+      </div>
+    </div>
   </div>
 
   <!-- MODAL: STOCK -->
@@ -1817,6 +1841,67 @@
         renderReports();
       };
     });
+    async function loadOwnerFeedback() {
+      const box = document.getElementById('ownerFeedbackBox');
+      const list = document.getElementById('ownerFeedbackList');
+      if (!box || !list || !state.isOwner) {
+        if (box) box.classList.add('hidden');
+        return;
+      }
+      box.classList.remove('hidden');
+      try {
+        const r = await fetch('api/feedback');
+        if (!r.ok) return;
+        const d = await r.json();
+        const items = d.items || [];
+        if (!items.length) {
+          list.innerHTML = `<div class="note-body" style="color:var(--ink-muted);">아직 들어온 건의사항이 없어요.</div>`;
+          return;
+        }
+        list.innerHTML = items.map(it => `
+          <div class="m-cell" style="display:flex;justify-content:space-between;gap:8px;align-items:flex-start;">
+            <div>
+              <div style="font-size:11px;color:var(--ink-muted);">${esc(it.createdAt)}</div>
+              <div style="font-size:13px;margin-top:2px;white-space:pre-wrap;">${esc(it.message)}</div>
+            </div>
+            <button class="icon-btn" data-del-fb="${it.id}">✕</button>
+          </div>
+        `).join('');
+        list.querySelectorAll('[data-del-fb]').forEach(b => {
+          b.onclick = async () => {
+            await fetch('api/feedback/' + b.dataset.delFb, { method: 'DELETE' });
+            loadOwnerFeedback();
+          };
+        });
+      } catch {}
+    }
+
+    document.getElementById('btnFeedback').onclick = () => {
+      document.getElementById('fFeedbackText').value = '';
+      document.getElementById('feedbackMsg').textContent = '';
+      document.getElementById('feedbackModal').classList.add('open');
+      loadOwnerFeedback();
+    };
+    document.getElementById('closeFeedbackModal').onclick = () => document.getElementById('feedbackModal').classList.remove('open');
+    document.getElementById('cancelFeedback').onclick = () => document.getElementById('feedbackModal').classList.remove('open');
+    document.getElementById('submitFeedback').onclick = async () => {
+      const text = document.getElementById('fFeedbackText').value.trim();
+      const msgEl = document.getElementById('feedbackMsg');
+      if (!text) { msgEl.textContent = '내용을 입력해 주세요.'; return; }
+      const r = await fetch('api/feedback', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ message: text }),
+      });
+      if (r.ok) {
+        document.getElementById('fFeedbackText').value = '';
+        msgEl.textContent = '전달 완료! 감사합니다 😊';
+        if (state.isOwner) loadOwnerFeedback();
+      } else {
+        msgEl.textContent = '전송에 실패했어요. 잠시 후 다시 시도해 주세요.';
+      }
+    };
+
     function syncStockToServer(item) {
       if (!state.authUser || !item) return;
       fetch('api/user/watchlist', {
@@ -1850,6 +1935,7 @@
               if (r.ok) {
                 const d = await r.json();
                 state.authUser = d.user;
+                state.isOwner = ((d.user && d.user.email) || '').toLowerCase() === 'lgb07128@gmail.com';
                 await loadUserWatchlistFromServer();
                 renderAuthArea();
                 renderStocks();
@@ -1924,6 +2010,7 @@
         if (meRes.ok) {
           const me = await meRes.json();
           state.authUser = me.user || null;
+          state.isOwner = !!me.isOwner;
         }
         if (state.authUser) await loadUserWatchlistFromServer();
       } catch {}
