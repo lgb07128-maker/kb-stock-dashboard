@@ -625,6 +625,8 @@
       padding: 4px 8px;
       border-radius: 8px;
       font-weight: 700;
+      white-space: nowrap;
+      flex-shrink: 0;
     }
     .link-btn:hover { background: rgba(148, 163, 184, 0.12); }
   </style>
@@ -1417,8 +1419,8 @@
             </div>
             ${s.thesis ? `<div class="thesis-box" style="margin-top:8px;">${esc(s.thesis)}</div>` : ''}
             <div id="detailFinBox" class="hidden" style="margin-top:12px;padding:10px;border-radius:12px;background:rgba(255,255,255,0.65);border:1px solid rgba(148,163,184,0.2);overflow-x:auto;"></div>
-            <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);">
-              <div class="mini-actions" style="flex-wrap:wrap;gap:6px;">
+            <div class="card-foot" style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line-outer);flex-wrap:wrap;gap:8px;">
+              <div class="mini-actions" style="flex-wrap:wrap;gap:6px;flex:1;min-width:0;">
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-chart="${esc(s.ticker)}" data-chart-name="${esc(s.name)}">📈 차트</button>
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-fin="${esc(s.ticker)}">📊 5개년 실적</button>
                 <button class="btn-ghost" style="padding:7px 12px;font-size:12.5px;" data-news="${esc(s.ticker)}" data-name="${esc(s.name)}">📰 뉴스·공시</button>
