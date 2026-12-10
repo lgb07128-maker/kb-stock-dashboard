@@ -554,6 +554,71 @@
       font-weight: 700;
       color: var(--ink);
     }
+    /* Clean unified button system */
+    button { font-family: inherit; -webkit-tap-highlight-color: transparent; }
+    .add-btn, .btn-primary, .btn-pri {
+      background: #0284c7;
+      color: #fff;
+      border: 1px solid rgba(2, 132, 199, 0.25);
+      border-radius: 12px;
+      padding: 8px 14px;
+      font-size: 13px;
+      font-weight: 700;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.14);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .add-btn:hover, .btn-primary:hover, .btn-pri:hover { background: #0369a1; }
+    .btn-ghost, .btn-sec {
+      background: rgba(255, 255, 255, 0.72);
+      color: var(--ink);
+      border: 1px solid rgba(148, 163, 184, 0.24);
+      border-radius: 12px;
+      padding: 7px 12px;
+      font-size: 12.5px;
+      font-weight: 700;
+      box-shadow: none;
+      backdrop-filter: blur(10px);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .btn-ghost:hover, .btn-sec:hover { background: rgba(255, 255, 255, 0.92); }
+    .tab-btn, .chip {
+      border-radius: 999px;
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      background: rgba(255, 255, 255, 0.65);
+      box-shadow: none;
+      font-weight: 700;
+    }
+    .tab-btn.active, .chip.active {
+      background: #0284c7;
+      color: #fff;
+      border-color: #0284c7;
+      box-shadow: 0 2px 6px rgba(2, 132, 199, 0.16);
+    }
+    .icon-btn {
+      background: rgba(255, 255, 255, 0.75);
+      border: 1px solid rgba(148, 163, 184, 0.22);
+      border-radius: 999px;
+      box-shadow: none;
+    }
+    button.sector-tag {
+      border: 1px solid rgba(14, 165, 233, 0.2);
+      background: rgba(224, 242, 254, 0.6);
+      color: #0369a1;
+      border-radius: 999px;
+      padding: 3px 10px;
+      font-size: 11.5px;
+      font-weight: 700;
+      transition: background 0.15s ease;
+    }
+    button.sector-tag:hover { background: rgba(186, 230, 253, 0.85); }
+    .link-btn {
+      background: transparent;
+      border: none;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-weight: 700;
+    }
+    .link-btn:hover { background: rgba(148, 163, 184, 0.12); }
   </style>
 </head>
 <body>
