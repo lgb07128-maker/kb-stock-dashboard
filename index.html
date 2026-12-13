@@ -2163,48 +2163,78 @@
       });
     }
 
-    state.bioLiveDeals = [];
-    state.bioLiveLoaded = false;
+    const BIO_LIVE_FEEDS = [
+      { key: 'deals', cat: '기술이전·M&A', api: 'api/bio-deals', icon: '📡', title: '기술이전·M&A', sub: '라이선스·인수·투자 (국내·글로벌)', empty: '실시간 기술이전·M&A 피드를 불러오는 중...' },
+      { key: 'clinical', cat: '임상', api: 'api/bio-clinical', icon: '🧪', title: '임상·허가', sub: '상(phase)·FDA·식약처 (국내·글로벌)', empty: '실시간 임상·허가 피드를 불러오는 중...' },
+      { key: 'conf', cat: '학회', api: 'api/bio-conferences', icon: '🎤', title: '학회 발표', sub: 'ASH·SABCS·JPM·ASCO·AACR·ESMO (국내·글로벌)', empty: '실시간 학회 발표 피드를 불러오는 중...' },
+    ];
+    state.bioLive = {};
+    BIO_LIVE_FEEDS.forEach(f => { state.bioLive[f.key] = { items: [], loaded: false, loading: false }; });
 
-    async function loadBioDeals(force = false) {
-      try {
-        const r = await fetch('api/bio-deals' + (force ? '?refresh=1' : ''));
-        if (r.ok) {
-          const d = await r.json();
-          state.bioLiveDeals = d.items || [];
-          state.bioLiveLoaded = true;
-          renderBioLiveDeals();
-        }
-      } catch {}
+    function bioVisibleFeeds() {
+      return BIO_LIVE_FEEDS.filter(f => state.bioFilter === '전체' || state.bioFilter === f.cat);
     }
 
-    function renderBioLiveDeals() {
+    async function loadBioFeed(feed, force = false) {
+      const slot = state.bioLive[feed.key];
+      if (!slot || slot.loading) return;
+      slot.loading = true;
+      try {
+        const r = await fetch(feed.api + (force ? '?refresh=1' : ''));
+        if (r.ok) {
+          const d = await r.json();
+          slot.items = d.items || [];
+          slot.loaded = true;
+        }
+      } catch {}
+      slot.loading = false;
+      renderBioLiveFeeds();
+    }
+
+    function renderBioLiveFeeds() {
       const box = document.getElementById('bioLiveDealsBox');
       if (!box) return;
-      if (state.bioFilter !== '전체' && state.bioFilter !== '기술이전·M&A') {
+      const feeds = bioVisibleFeeds();
+      if (!feeds.length) {
         box.innerHTML = '';
         return;
       }
-      const rows = state.bioLiveDeals || [];
-      box.innerHTML = `
-        <div class="card" style="padding:14px 16px;">
-          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-            <span style="font-size:14px;font-weight:800;">📡 실시간 기술이전·M&A 뉴스 피드 (국내·글로벌)</span>
-            <button class="link-btn" id="btnRefreshBioDeals">🔄 새로고침</button>
+      const showAll = state.bioFilter !== '전체';
+      box.innerHTML = feeds.map(f => {
+        const slot = state.bioLive[f.key] || { items: [], loaded: false, loading: false };
+        const rows = slot.items || [];
+        const limit = showAll ? rows.length : 6;
+        const shown = rows.slice(0, limit);
+        const more = rows.length - shown.length;
+        return `
+        <div class="card" style="padding:14px 16px;margin-bottom:10px;">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
+            <div style="min-width:0;">
+              <div style="font-size:14px;font-weight:800;">${f.icon} 실시간 ${esc(f.title)} 뉴스 피드</div>
+              <div style="font-size:11px;color:var(--ink-muted);margin-top:1px;">${esc(f.sub)}</div>
+            </div>
+            <button class="link-btn" id="btnBioRefresh_${f.key}">🔄 새로고침</button>
           </div>
-          ${rows.length ? rows.map(n => `
+          ${shown.length ? shown.map(n => `
             <div style="padding:7px 0;border-top:1px solid var(--line-outer);display:flex;justify-content:space-between;align-items:flex-start;gap:10px;font-size:12.5px;">
               <div style="min-width:0;flex:1;">
                 <span class="sector-tag" style="font-size:10.5px;padding:2px 6px;margin-right:4px;">${esc(n.region)}</span>
+                ${n.tag ? `<span class="sector-tag" style="font-size:10.5px;padding:2px 6px;margin-right:4px;background:rgba(186,230,253,0.55);color:#0369a1;">${esc(n.tag)}</span>` : ''}
                 <a href="${esc(n.link)}" target="_blank" rel="noopener" style="color:var(--ink);font-weight:700;text-decoration:none;">${esc(n.title)}</a>
                 <div style="font-size:11px;color:var(--ink-muted);margin-top:2px;">${esc(n.source)} · ${esc(n.date)}</div>
               </div>
             </div>
-          `).join('') : `<div style="font-size:12.5px;color:var(--ink-muted);">실시간 기술이전·M&A 피드를 불러오는 중...</div>`}
+          `).join('') : `<div style="font-size:12.5px;color:var(--ink-muted);padding-top:4px;">${slot.loading || !slot.loaded ? esc(f.empty) : '최근 2주간 새 소식이 없어요.'}</div>`}
+          ${more > 0 ? `<div style="font-size:11.5px;color:var(--ink-muted);padding-top:7px;border-top:1px solid var(--line-outer);">외 ${more}건 · 위 ‘${esc(f.cat)}’ 필터를 누르면 전부 볼 수 있어요.</div>` : ''}
         </div>
       `;
-      const btn = document.getElementById('btnRefreshBioDeals');
-      if (btn) btn.onclick = () => loadBioDeals(true);
+      }).join('');
+      feeds.forEach(f => {
+        const btn = document.getElementById('btnBioRefresh_' + f.key);
+        if (btn) btn.onclick = () => loadBioFeed(f, true);
+        const slot = state.bioLive[f.key];
+        if (slot && !slot.loaded && !slot.loading) loadBioFeed(f);
+      });
     }
 
     function renderBio() {
@@ -2273,8 +2303,7 @@
           b.onclick = () => { localStorage.removeItem(PREFIX_BIO + b.dataset.delBio); renderBio(); };
         });
       }
-      renderBioLiveDeals();
-      if (!state.bioLiveLoaded) loadBioDeals();
+      renderBioLiveFeeds();
     }
 
     function openBioModal(id = null) {

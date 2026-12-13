@@ -1,6 +1,7 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, timezone
+import difflib
 import html as html_lib
 import json
 import re
@@ -1215,6 +1216,183 @@ def api_bio_deals():
         _BIO_DEALS_CACHE["ts"] = now
         _BIO_DEALS_CACHE["items"] = out
     return jsonify({"items": _BIO_DEALS_CACHE["items"], "cached": False})
+
+
+_BIO_LIVE_CACHE = {
+    "clinical": {"ts": 0, "items": []},
+    "conference": {"ts": 0, "items": []},
+}
+
+_BIO_RSS_UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Safari/537.36"
+
+
+def _bio_rss_items(query, hl, limit=8):
+    """Google News RSS 한 쿼리 → 제목·언론사·KST 시각·링크 (+정렬용 _ts)"""
+    import email.utils
+    import xml.etree.ElementTree as ET
+
+    items = []
+    try:
+        url = f"https://news.google.com/rss/search?q={urllib.parse.quote(query)}&hl={hl}"
+        req = urllib.request.Request(url, headers={"User-Agent": _BIO_RSS_UA})
+        root = ET.fromstring(urllib.request.urlopen(req, timeout=6).read())
+    except Exception:
+        return items
+    for it in root.findall(".//item")[:limit]:
+        title = (it.findtext("title") or "").strip()
+        if not title:
+            continue
+        source = ""
+        if " - " in title:
+            title, source = [p.strip() for p in title.rsplit(" - ", 1)]
+        pub_raw = (it.findtext("pubDate") or "").strip()
+        stamp, date_str = 0.0, pub_raw[:16]
+        try:
+            dt = email.utils.parsedate_to_datetime(pub_raw).astimezone(timezone(timedelta(hours=9)))
+            stamp, date_str = dt.timestamp(), dt.strftime("%m-%d %H:%M")
+        except Exception:
+            pass
+        if not title:
+            continue
+        items.append({
+            "title": title,
+            "source": source,
+            "date": date_str,
+            "link": (it.findtext("link") or "").strip(),
+            "_ts": stamp,
+        })
+    return items
+
+
+def _bio_phase_tag(title):
+    t = title or ""
+    for label, pat in (
+        ("3상", r"3상|phase\s*(3|iii)"),
+        ("2상", r"2상|phase\s*(2|ii)"),
+        ("1상", r"1상|phase\s*1(?!\d)|first-in-human"),
+    ):
+        if re.search(pat, t, re.I):
+            return label
+    if re.search(r"식약처|품목허가|국내\s*허가", t):
+        return "식약처"
+    if re.search(r"\bfda\b", t, re.I):
+        return "FDA"
+    if re.search(r"임상|trial", t, re.I):
+        return "임상"
+    if re.search(r"허가|승인|approval", t, re.I):
+        return "허가"
+    return ""
+
+
+_BIO_NOISE_KW = ("화장품", "뷰티", "미용", "건강기능식품", "인디 브랜드", "화장품업계")
+_BIO_CONF_TAGS = (
+    ("ASH", r"(?<![A-Za-z])ASH(?![A-Za-z])|미국혈액학회"),
+    ("SABCS", r"(?<![A-Za-z])SABCS(?![A-Za-z])|샌안토니오\s*유방암"),
+    ("JPM", r"(?<![A-Za-z])JPM(?![A-Za-z])|JP\s?모건|J\.?\s?P\.?\s?Morgan"),
+    ("ASCO", r"(?<![A-Za-z])ASCO(?![A-Za-z])|미국임상종양학회"),
+    ("AACR", r"(?<![A-Za-z])AACR(?![A-Za-z])"),
+    ("ESMO", r"(?<![A-Za-z])ESMO(?![A-Za-z])"),
+    ("BIO USA", r"(?<![A-Za-z])BIO\s?(USA|International)(?![A-Za-z])"),
+    ("ADA", r"(?<![A-Za-z])ADA(?![A-Za-z])|미국당뇨병학회"),
+    ("AHA", r"(?<![A-Za-z])AHA(?![A-Za-z])|미국심장학회"),
+)
+
+
+def _bio_conf_tag(title):
+    t = title or ""
+    for label, pat in _BIO_CONF_TAGS:
+        if re.search(pat, t, re.I):
+            return label
+    if re.search(r"학회|학술대회|심포지엄|congress|annual meeting", t, re.I):
+        return "학회"
+    return ""
+
+
+def _bio_live_feed(key, queries, tagger, max_items=14, max_age_days=21):
+    force = request.args.get("refresh") == "1"
+    now = time.time()
+    cache = _BIO_LIVE_CACHE[key]
+    if not force and cache["items"] and now - cache["ts"] < 600:
+        return jsonify({"items": cache["items"], "cached": True})
+
+    fetched = []
+    try:
+        with ThreadPoolExecutor(max_workers=max(1, len(queries))) as pool:
+            futures = {pool.submit(_bio_rss_items, q, hl, 8): region for region, q, hl in queries}
+            for fut in as_completed(futures):
+                region = futures[fut]
+                try:
+                    for it in fut.result():
+                        it["region"] = region
+                        fetched.append(it)
+                except Exception:
+                    pass
+    except Exception:
+        pass
+
+    cutoff = now - max_age_days * 86400
+    fetched.sort(key=lambda x: x.get("_ts") or 0, reverse=True)
+    out, seen = [], []
+    for it in fetched:
+        if it.get("_ts") and it["_ts"] < cutoff:
+            continue
+        if any(nk in it["title"] for nk in _BIO_NOISE_KW):
+            continue
+        norm = re.sub(r"[^0-9A-Za-z가-힣]", "", it["title"]).lower()
+        if not norm:
+            continue
+        dup = False
+        for s in seen:
+            if norm == s or (len(norm) >= 12 and (norm in s or s in norm)):
+                dup = True
+                break
+            if difflib.SequenceMatcher(None, norm, s).ratio() >= 0.65:
+                dup = True
+                break
+        if dup:
+            continue
+        seen.append(norm)
+        out.append({
+            "region": it["region"],
+            "tag": tagger(it["title"]),
+            "title": it["title"],
+            "source": it.get("source") or it["region"],
+            "date": it["date"],
+            "link": it["link"],
+        })
+        if len(out) >= max_items:
+            break
+
+    if not out and cache["items"]:
+        return jsonify({"items": cache["items"], "cached": True, "stale": True})
+    cache["ts"] = now
+    cache["items"] = out
+    return jsonify({"items": out, "cached": False})
+
+
+_BIO_CLINICAL_QUERIES = [
+    ("국내", "(임상 3상 OR 임상 2상 OR 임상 1상 OR 임상시험 결과) when:14d", "ko&gl=KR&ceid=KR:ko"),
+    ("국내", "(FDA 승인 OR 식약처 허가 OR 품목허가 OR 신약 허가) when:14d", "ko&gl=KR&ceid=KR:ko"),
+    ("글로벌", "(Phase 3 OR Phase 2) (clinical trial results OR topline data OR trial data) when:14d", "en-US&gl=US&ceid=US:en"),
+    ("글로벌", "(FDA approval OR FDA approves OR complete response letter) biotech when:14d", "en-US&gl=US&ceid=US:en"),
+]
+
+_BIO_CONF_QUERIES = [
+    ("국내", "(ASH OR SABCS OR JP모건 헬스케어 OR ASCO OR AACR OR ESMO) when:21d", "ko&gl=KR&ceid=KR:ko"),
+    ("국내", "(바이오 학회 OR 학술대회 발표 OR 임상 초록 OR 구두발표) when:21d", "ko&gl=KR&ceid=KR:ko"),
+    ("글로벌", "(ASH OR SABCS OR AACR OR ASCO OR ESMO OR \"JPM healthcare\") (abstract OR data OR presentation) when:21d", "en-US&gl=US&ceid=US:en"),
+    ("글로벌", "(biotech conference OR medical meeting) (data OR abstract) when:21d", "en-US&gl=US&ceid=US:en"),
+]
+
+
+@app.get("/api/bio-clinical")
+def api_bio_clinical():
+    return _bio_live_feed("clinical", _BIO_CLINICAL_QUERIES, _bio_phase_tag, max_items=14, max_age_days=21)
+
+
+@app.get("/api/bio-conferences")
+def api_bio_conferences():
+    return _bio_live_feed("conference", _BIO_CONF_QUERIES, _bio_conf_tag, max_items=14, max_age_days=30)
 
 
 @app.get("/api/news")
